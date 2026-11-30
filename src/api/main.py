@@ -2,11 +2,12 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI,Header,HTTPException
+from fastapi import FastAPI,Header,HTTPException,Depends
 from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
 from src.agent.checkpointer import get_checkpointer
 from src.agent.graph import build_react_graph
+from src.security.jwt_auth import create_token,get_current_user_info
 import uuid
 
 @asynccontextmanager
@@ -18,19 +19,22 @@ async def lifespan(app: FastAPI):
     yield  # 必须加 yield
     print("[API] 正在关闭应用...")
 
-app = FastAPI(title="Agent App", lifespan=lifespan)
+app = FastAPI(title="Agent App", lifespan=lifespan, debug=True)
 
 class ChatRequest(BaseModel):
     message:str
     thread_id:str = None
+
+class UserRequest(BaseModel):
+    user_id:str
+    role:str
 
 graph_instance = None
 
 
 
 @app.post("/chat")
-async def chat(request:ChatRequest, x_user_role:str = Header(default="user")):
-    role = x_user_role
+async def chat(request:ChatRequest, role:str = Depends(get_current_user_info)):
     if role not in ["user","admin","guest"]:
         raise HTTPException(status_code=403, detail="无效角色")
 
@@ -59,3 +63,12 @@ async def chat(request:ChatRequest, x_user_role:str = Header(default="user")):
 @app.get("/")
 def index()->str:
     return "hongyy"
+
+@app.post("/create_token")
+async def create_token_endpoint(request: UserRequest)->str:
+    try:
+        token = await create_token(user_id = request.user_id, role= request.role)
+        return token
+    except Exception as e:
+        print(e)
+        raise
