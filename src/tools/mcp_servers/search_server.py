@@ -1,7 +1,7 @@
 import json
 
 from mcp.server.fastmcp.server import FastMCP
-from schemas import WeatherOutput, SearchOutput, WeatherInput, SearchInput
+from schemas import WeatherOutput, SearchOutput, WeatherInput, SearchInput, ErrorCode
 
 mcp = FastMCP("SerchServer")
 
@@ -9,12 +9,12 @@ def _ok(data: dict) -> str:
     result = { "ok" : True,  "data" : data }
     return json.dumps(result,ensure_ascii=False)
 
-def _error(code:str, message:str, retryable:bool)->str:
+def _error(code:ErrorCode, message:str, retryable:bool)->str:
 
     result  = {
         "ok": False,
         "error": { 
-            "code":code, 
+            "code":code.value, 
             "message":message, 
             "retryable": retryable
         }

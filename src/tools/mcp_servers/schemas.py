@@ -1,9 +1,26 @@
-from pydantic import BaseModel,Field
+from pydantic import BaseModel,Field, ConfigDict
+from enum import Enum
+
+class ErrorCode(str, Enum):
+    """全局统一的错误码"""
+    INVALID_ARGUMENT = "INVALID_ARGUMENT"
+    INVALID_JSON = "INVALID_JSON"
+    SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
+    TIME_OUT = "TIME_OUT"
+    PERMISSION_DENIED = "PERMISSION_DENIED"
+    APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+    UNKNOWN_TOOL = "UNKNOWN_TOOL"
+    EXECUTION_FAILED = "EXECUTION_FAILED"
+    EMPTY_RESULT = "EMPTY_RESULT"
+    MISSING_TOOL_CALL_ID = "MISSING_TOOL_CALL_ID"
+    RETRY_EXHAUSTED = "RETRY_EXHAUSTED"
 
 class WeatherInput(BaseModel):
     city:str = Field(description="城市名，如'北京'、'上海'", max_length=20, min_length=2)
 
 class WeatherOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid") # 禁止额外字段
+
     city:str = Field(description="城市名")
     condition:str = Field(description="天气状况，如晴、雨")
     temperature_c:int = Field(description="温度，摄氏度")
@@ -18,6 +35,7 @@ class SearchResultItem(BaseModel):
     snippet:str = Field(description="查询结果片段")
 
 class SearchOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid") # 禁止额外字段
     total:int = Field(description="结果总记录数")
     query:str = Field(description="用户查询的内容")
     results : list[SearchResultItem]

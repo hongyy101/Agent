@@ -5,6 +5,7 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import RetryPolicy
 from .state import AgentState
 from .nodes import call_model, router, tools_node
+from src.tools.mcp_servers.schemas import ErrorCode
 import json
 
 def handle_tool_error(state: AgentState)-> dict:
@@ -19,7 +20,7 @@ def handle_tool_error(state: AgentState)-> dict:
             ToolMessage(
                 content=json.dumps({
                     "error": True,
-                    "code": "RETRY_EXHAUSTED",
+                    "code": ErrorCode.RETRY_EXHAUSTED,
                     "message": "服务重试次数已达上限，暂时无法获取数据，请稍后再试。",
                     "retryable": False
                 }, ensure_ascii=False),

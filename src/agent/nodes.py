@@ -6,6 +6,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from .state import AgentState
 from src.tools.client import load_tools_resilient
 from src.security.policy_engine import PolicyEngine
+from src.tools.mcp_servers.schemas import ErrorCode
 import os
 import json
 
@@ -98,7 +99,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             tool_messages.append(ToolMessage(
                 content=json.dumps({
                     "error": True,
-                    "code": "MISSING_TOOL_CALL_ID",
+                    "code": ErrorCode.MISSING_TOOL_CALL_ID,
                     "message": "工具调用ID缺失",
                     "retryable": False
                 }, ensure_ascii=False),
@@ -110,7 +111,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             tool_messages.append(ToolMessage(
                 content= json.dumps({
                     "error":True,
-                    "code":"PERMISSION_DENIED",
+                    "code": ErrorCode.PERMISSION_DENIED,
                     "message":  f"当前角色 {role} 无权调用工具 {tool_name}",
                     "retryable": False
                 }, ensure_ascii= False),
@@ -122,7 +123,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             tool_messages.append(ToolMessage(
                 content= json.dumps({
                     "error":True,
-                    "code":"APPROVAL_REQUIRED",
+                    "code": ErrorCode.APPROVAL_REQUIRED,
                     "message":  f"工具 {tool_name} 需要人工审批，当前流程暂不支持",
                     "retryable": False
                 }, ensure_ascii= False),
@@ -134,7 +135,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             tool_messages.append(ToolMessage(
                 content=json.dumps({
                     "error": True,
-                    "code": "UNKNOWN_TOOL",
+                    "code": ErrorCode.UNKNOWN_TOOL,
                     "message": f"未知工具: {tool_name}",
                     "retryable": False
                 }, ensure_ascii=False),
@@ -150,7 +151,13 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
                 text = raw[0].get("text")
 
             if not isinstance(text, str) or not text.strip():
-                tool_messages.append(ToolMessage(content=json.dumps({"error": True, "code": "EMPTY_RESULT", "message": "工具返回为空", "retryable": False}, ensure_ascii=False), tool_call_id=tool_call_id))
+                tool_messages.append(ToolMessage(content=json.dumps(
+                    {
+                        "error": True, 
+                        "code": ErrorCode.EMPTY_RESULT, 
+                        "message": "工具返回为空", "retryable": False
+                    }, 
+                    ensure_ascii=False), tool_call_id=tool_call_id))
                 continue
 
             try:
@@ -159,7 +166,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
                 tool_messages.append(ToolMessage(
                 content=json.dumps({
                         "error": True,
-                        "code": "INVALID_JSON",
+                        "code": ErrorCode.INVALID_JSON,
                         "message": "工具返回格式非合法JSON",
                         "retryable": False
                     }, ensure_ascii=False),

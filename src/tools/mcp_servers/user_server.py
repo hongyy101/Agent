@@ -3,6 +3,7 @@ from mcp.server.fastmcp import FastMCP
 import json
 import sys
 from pathlib import Path
+from schemas import ErrorCode
 
 # 当前文件在 src/tools/mcp_servers/，往上 3 层是项目根目录
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -16,8 +17,12 @@ mcp = FastMCP("UserServer", host="127.0.0.1", port=8002)
 def _ok(data: dict) -> str:
     return json.dumps({"ok":True, "data": data}, ensure_ascii=False)
 
-def _error(code:str, message:str, retryable:bool) -> str:
-    return json.dumps({"ok": False, "error":{  "code":code, "message": message, "retryable":retryable}}, ensure_ascii=False)
+def _error(code:ErrorCode, message:str, retryable:bool) -> str:
+    return json.dumps(
+        {
+            "ok": False, 
+            "error":{ "code":code.value, "message": message, "retryable":retryable}
+        }, ensure_ascii=False)
 
 @mcp.tool()
 async def get_user_info(params:UserInput) -> str:
