@@ -8,13 +8,27 @@ from langchain_core.messages import HumanMessage
 from src.agent.checkpointer import get_checkpointer
 from src.agent.graph import build_react_graph
 from src.security.jwt_auth import create_token,get_current_user_info
+from src.tools.client import load_tools_resilient
 import uuid
+
+graph_instance = None
+mcp_tools = None
+mcp_tools_by_name = {}  # 工具名 -> Tool 对象的映射
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global graph_instance
+    global graph_instance, mcp_tools, mcp_tools_by_name
     check_pointer = await get_checkpointer()
     graph_instance = build_react_graph(checkpointer=check_pointer)
+
+    if mcp_tools is None:
+        try:
+            mcp_tools = await load_tools_resilient()
+            mcp_tools_by_name = {tool.name : tool for tool in mcp_tools }
+        except:
+            mcp_tools = []
+            mcp_tools_by_name = {}
+
     print("[API] Agent 初始化完成！")
     yield  # 必须加 yield
     print("[API] 正在关闭应用...")
@@ -29,10 +43,6 @@ class UserRequest(BaseModel):
     user_id:str
     role:str
 
-graph_instance = None
-
-
-
 @app.post("/chat")
 async def chat(request:ChatRequest, role:str = Depends(get_current_user_info)):
     if role not in ["user","admin","guest"]:
@@ -43,7 +53,9 @@ async def chat(request:ChatRequest, role:str = Depends(get_current_user_info)):
     config ={
         "configurable": {
             "thread_id": thread_id,
-            "role": role
+            "role": role,
+            "mcp_tools": mcp_tools,
+            "mcp_tools_by_name": mcp_tools_by_name
         }
     }
 

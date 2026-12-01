@@ -16,9 +16,6 @@ llm = ChatOpenAI(
         base_url=os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
         )
 
-mcp_tools = None
-mcp_tools_by_name = {}  # 工具名 -> Tool 对象的映射
-
 async def call_model(state: AgentState, config: RunnableConfig) -> dict:
     """
     call_model 是一个异步函数，用于调用模型进行推理。
@@ -29,17 +26,9 @@ async def call_model(state: AgentState, config: RunnableConfig) -> dict:
     # 在这里可以添加调用模型的逻辑
     # 例如，使用 OpenAI API 或其他模型进行推理
     # 这里我们返回一个示例输出
-
-    global mcp_tools, mcp_tools_by_name
-    if mcp_tools is None:
-        try:
-            mcp_tools = await load_tools_resilient()
-            mcp_tools_by_name = { tool.name: tool for tool in mcp_tools }
-        except:
-            mcp_tools = []
-            mcp_tools_by_name = {}
-
-    role = config.get("configurable",{}).get("role","guest")
+    configurable = config.get("configurable",{})
+    mcp_tools = configurable.get("mcp_tools",[])
+    role = configurable.get("role","guest")
     allowed_tools = []
     _policy_engine = PolicyEngine()    
 
@@ -93,16 +82,12 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
     if not isinstance(last, AIMessage) or not last.tool_calls:
         return {"messages": [ToolMessage(content="No tool call found.", tool_call_id=None)]}
 
-    if mcp_tools is None:
-        raise RuntimeError("tools_node 执行时 mcp_tools 尚未加载")
-
-    global mcp_tools_by_name
-    role = config.get("configurable",{}).get("role","guest")
+    configurable = config.get("configurable",{})
+    mcp_tools_by_name = configurable.get("mcp_tools_by_name",{})
+    role = configurable.get("role","guest")
     tool_messages = []
     _policy_engine  = PolicyEngine()
     for t in last.tool_calls:
-
-       
         tool_name = t.get("name")
         tool_call_id = t.get("id")
         query = t.get("args", {})
