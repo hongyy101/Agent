@@ -19,7 +19,7 @@ class WeatherInput(BaseModel):
     city:str = Field(description="城市名，如'北京'、'上海'", max_length=20, min_length=2)
 
 class WeatherOutput(BaseModel):
-    model_config = ConfigDict(extra="forbid") # 禁止额外字段
+    model_config = ConfigDict(extra="forbid", strict=True) # 禁止额外字段, 严格按照定义的类型返回
 
     city:str = Field(description="城市名")
     condition:str = Field(description="天气状况，如晴、雨")
@@ -35,7 +35,7 @@ class SearchResultItem(BaseModel):
     snippet:str = Field(description="查询结果片段")
 
 class SearchOutput(BaseModel):
-    model_config = ConfigDict(extra="forbid") # 禁止额外字段
+    model_config = ConfigDict(extra="forbid", strict=True) # 禁止额外字段, 严格按照定义的类型返回
     total:int = Field(description="结果总记录数")
     query:str = Field(description="用户查询的内容")
     results : list[SearchResultItem]
