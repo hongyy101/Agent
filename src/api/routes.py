@@ -1,8 +1,10 @@
 from pydantic import BaseModel
-from fastapi import HTTPException,Depends, APIRouter
+from fastapi import HTTPException,Depends, APIRouter, Request
+from fastapi.responses import StreamingResponse
 from langchain_core.messages import HumanMessage
 from src.security.jwt_auth import get_current_user_info, create_token
 import uuid
+import json
 
 router = APIRouter()
 
@@ -15,34 +17,28 @@ class UserRequest(BaseModel):
     role:str
 
 @router.post("/chat")
-async def chat(request:ChatRequest, role:str = Depends(get_current_user_info)):
+async def chat(request: Request, chatRequest:ChatRequest, role:str = Depends(get_current_user_info)):
 
-    from src.api.main import graph_instance,mcp_tools,mcp_tools_by_name
-
-    if graph_instance is None:
+    if request.app.state.graph_instance is None:
         raise HTTPException(status_code=500, detail="Agent 尚未初始化")
 
     if role not in ["user","admin","guest"]:
         raise HTTPException(status_code=403, detail="无效角色")
 
-    
-    thread_id = request.thread_id or str(uuid.uuid4())
-
-    print(mcp_tools)
+    thread_id = chatRequest.thread_id or str(uuid.uuid4())
 
     config ={
         "configurable": {
             "thread_id": thread_id,
             "role": role,
-            "mcp_tools": mcp_tools,
-            "mcp_tools_by_name": mcp_tools_by_name
+            "mcp_tools": request.app.state.mcp_tools,
+            "mcp_tools_by_name": request.app.state.mcp_tools_by_name
         }
     }
-    print("dddd")
-
-    result = await graph_instance.ainvoke(
+   
+    result = await request.app.state.graph_instance.ainvoke(
         {
-            "messages":[HumanMessage(content=request.message)],"step_count": 0
+            "messages":[HumanMessage(content=chatRequest.message)],"step_count": 0
         },
         config = config
     )
@@ -52,6 +48,66 @@ async def chat(request:ChatRequest, role:str = Depends(get_current_user_info)):
         "role": role,
         "reply": result["messages"][-1].content
     }
+
+@router.post("/chat_stream")
+async def chat_stream(request: Request, body: ChatRequest, role:str = Depends(get_current_user_info))-> StreamingResponse:
+    if not role or role not in ["amdin","user","guest"]:
+        raise HTTPException(403, detail="用户角色无效")
+    
+    graph_instance = request.app.state.graph_instance
+    mcp_tools = request.app.state.mcp_tools
+    mcp_tools_by_name = request.app.state.mcp_tools_by_name
+
+    thread_id = body.thread_id or str(uuid.uuid4())
+
+    config = {
+        "configurable": {
+            "thread_id": thread_id,
+            "role": role,
+            "mcp_tools": mcp_tools,
+            "mcp_tools_by_name": mcp_tools_by_name
+        }
+    }
+
+    async def event_generator():
+        try:
+            async for event in graph_instance.astream_events(
+                {
+                    "messages":[HumanMessage(content=body.message)],
+                    "step_count":0
+                },
+                config = config,
+                version = "v2"
+            ):
+                kind = event["event"]
+                if kind == "on_chat_model_stream":
+                    content = event["data"]["chunk"].content
+                    if content:
+                        yield f"data:{json.dumps({
+                            "type":"text",
+                            "content": content
+                        },ensure_ascii=False)}\n\n"
+                elif kind == "on_tool_start":
+                    yield f"data:{json.dumps({
+                        "type":"on_tool_start",
+                        "tool":event.get("name","")
+                    },ensure_ascii=False)}\n\n"
+                elif kind == "on_tool_end":
+                    yield f"data:{json.dumps({
+                        "type":"on_tool_end"
+                    }, ensure_ascii=False)}\n\n"
+
+            yield f"data:[DONE]\n\n"
+        except Exception as e:
+            yield f"data:{json.dumps(
+                {
+                    "type":"error",
+                    "message":str(e)
+                },
+                ensure_ascii= False
+            )}\n\n"
+    
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 @router.get("/")
 def index()->str:
