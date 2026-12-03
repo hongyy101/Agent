@@ -1,0 +1,4 @@
+LangGraph 是一个用于构建有状态、多参与者 LLM 应用的编排框架。
+它的核心概念包括 State、Node、Edge 和 Checkpointer。
+当需要人工审批时，可以使用 interrupt() 方法暂停图的执行。
+MCP（Model Context Protocol）是 Anthropic 推出的协议，用于标准化 LLM 与外部工具的连接。
