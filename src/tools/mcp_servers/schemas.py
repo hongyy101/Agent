@@ -14,6 +14,8 @@ class ErrorCode(str, Enum):
     EMPTY_RESULT = "EMPTY_RESULT"
     MISSING_TOOL_CALL_ID = "MISSING_TOOL_CALL_ID"
     RETRY_EXHAUSTED = "RETRY_EXHAUSTED"
+    VECTOR_STORE_UNAVAILABLE = "VECTOR_STORE_UNAVAILABLE"
+    SEARCH_FAILED = "SEARCH_FAILED"
 
 class WeatherInput(BaseModel):
     city:str = Field(description="城市名，如'北京'、'上海'", max_length=20, min_length=2)

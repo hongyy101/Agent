@@ -1,41 +1,47 @@
 import asyncio
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
 from langchain_core.documents import Document
-from pathlib import Path
-import sys
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
 from src.tools.vector_store import get_vector_store
 
 async def main():
-    file_path = "docs/labor_law.txt"
+    department = "general"
+    file_path = "docs/learning-progess.md"
     with open(file_path,"r", encoding="utf-8") as f:
         raw_text = f.read()
 
-        splitter = RecursiveCharacterTextSplitter(
-            chunk_size = 512,
-            chunk_overlap = 51,
-            separators=["\n\n", "\n", ". ", " ", ""]
+        markdown_splitter = MarkdownHeaderTextSplitter(
+            headers_to_split_on=[
+                ("#", "h1"),
+                ("##", "h2"),
+                ("###", "h3")
+            ],
+            strip_headers=False
         )
 
-        chunks = splitter.split_text(raw_text)
-        print(f"[ingest] 切分完成，共 {len(chunks)} 个切片。")
+        splitter = RecursiveCharacterTextSplitter(
+                        chunk_size = 512,
+                        chunk_overlap = 51,
+                        separators=["\n\n", "\n", ". ", " ", ""]
+                    )
+        
+        structure_docs = markdown_splitter.split_text(raw_text)
 
-        docs = [
-            Document(
-                page_content = chunk,
-                metadata = {
-                    "source": file_path, 
-                    "department": "law_docs",
-                    "chunk_index": i
-                }
-            )
-            for i, chunk in enumerate(chunks)
-        ]
-
+        docs = []
+        for structure_doc in structure_docs:
+            sub_chunks = splitter.split_text(structure_doc.page_content)
+            for i, chunk in enumerate(sub_chunks):
+                docs.append(
+                    Document(
+                            page_content = chunk,
+                            metadata = {
+                                "source": file_path, 
+                                "department": department,
+                                "chunk_index": i,
+                                **structure_doc.metadata
+                            }
+                        )
+                )
+                
         print("[ingest] 正在加载模型并写入数据库...")
         store = await get_vector_store()
         await store.aadd_documents(docs)        

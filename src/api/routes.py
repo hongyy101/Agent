@@ -51,7 +51,7 @@ async def chat(request: Request, chatRequest:ChatRequest, role:str = Depends(get
 
 @router.post("/chat_stream")
 async def chat_stream(request: Request, body: ChatRequest, role:str = Depends(get_current_user_info))-> StreamingResponse:
-    if not role or role not in ["amdin","user","guest"]:
+    if not role or role not in ["admin","user","guest"]:
         raise HTTPException(403, detail="用户角色无效")
     
     graph_instance = request.app.state.graph_instance

@@ -1,6 +1,6 @@
 import json
 from mcp.server.fastmcp.server import FastMCP
-from schemas import WeatherOutput, WeatherInput, ErrorCode
+from src.tools.mcp_servers.schemas import WeatherOutput, WeatherInput, ErrorCode
 from tenacity import retry, stop_after_attempt,wait_exponential,retry_if_exception_type
 from pydantic import ValidationError
 
@@ -40,7 +40,7 @@ def _call_weather_api(city:str)-> dict:
     raw = {
             "city" : city,
             "condition":"晴",
-            "temperature_c" : "22",
+            "temperature_c" : 22,
             "humidity_pct" : 66
         }
     return raw

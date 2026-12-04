@@ -146,7 +146,6 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
         try:
             raw = await tool.ainvoke(query)
             text = raw
-
             if isinstance(raw, list) and raw and isinstance(raw[0], dict):
                 text = raw[0].get("text")
 
@@ -162,12 +161,16 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
 
             try:
                 obj = json.loads(text)
+
+
             except json.JSONDecodeError:
+                print(f"[tools_node] {tool_name} 返回非 JSON 文本: {text[:200]}")
+
                 tool_messages.append(ToolMessage(
                 content=json.dumps({
                         "error": True,
                         "code": ErrorCode.INVALID_JSON,
-                        "message": "工具返回格式非合法JSON",
+                        "message": f"工具返回了非结构化文本: {text}",
                         "retryable": False
                     }, ensure_ascii=False),
                     tool_call_id=tool_call_id

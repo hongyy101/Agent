@@ -1,13 +1,8 @@
 # 用户信息 MCP Server
 from mcp.server.fastmcp import FastMCP
 import json
-import sys
-from pathlib import Path
-from schemas import ErrorCode
+from src.tools.mcp_servers.schemas import ErrorCode
 
-# 当前文件在 src/tools/mcp_servers/，往上 3 层是项目根目录
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.tools.schemas.user import UserInput, SimpleUserOutput, FullUserOutput
 

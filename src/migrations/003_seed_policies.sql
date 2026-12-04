@@ -6,5 +6,7 @@ INSERT INTO tool_policy (tool_name, role, decision) VALUES
 ('fake_weather_http', 'user', 'allow'),
 ('fake_weather_http', 'guest', 'deny'),
 ('get_user_info', 'user', 'allow'),
-('get_user_info', 'guest', 'allow')
+('get_user_info', 'guest', 'allow'),
+('search_docs', 'user', 'allow'),
+('search_docs', 'guest', 'deny')
 ON CONFLICT (tool_name, role) DO NOTHING;
