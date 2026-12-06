@@ -83,29 +83,30 @@ async def chat_stream(request: Request, body: ChatRequest, role:str = Depends(ge
                 if kind == "on_chat_model_stream":
                     content = event["data"]["chunk"].content
                     if content:
-                        yield f"data:{json.dumps({
+                        payload = {
                             "type":"text",
                             "content": content
-                        },ensure_ascii=False)}\n\n"
+                        }
+                        yield f"data: {json.dumps(payload,ensure_ascii=False)}\n\n"
                 elif kind == "on_tool_start":
-                    yield f"data:{json.dumps({
+                    payload = {
                         "type":"on_tool_start",
                         "tool":event.get("name","")
-                    },ensure_ascii=False)}\n\n"
+                    }
+                    yield f"data: {json.dumps(payload,ensure_ascii=False)}\n\n"
                 elif kind == "on_tool_end":
-                    yield f"data:{json.dumps({
+                    payload = {
                         "type":"on_tool_end"
-                    }, ensure_ascii=False)}\n\n"
+                    }
+                    yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
-            yield f"data:[DONE]\n\n"
+            yield f"data: [DONE]\n\n"
         except Exception as e:
-            yield f"data:{json.dumps(
-                {
-                    "type":"error",
-                    "message":str(e)
-                },
-                ensure_ascii= False
-            )}\n\n"
+            payload = {
+                "type":"error",
+                "message":str(e)
+            }
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
     
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

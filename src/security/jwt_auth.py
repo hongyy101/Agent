@@ -2,6 +2,7 @@ import datetime
 import jwt
 import os
 from fastapi import Header, HTTPException
+from win32comext import authorization
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
@@ -19,6 +20,8 @@ async def create_token(user_id:str, role:str)-> str:
 
 
 async def get_current_user_info(authorization:str = Header(default=None))-> str:
+    print(f"[DEBUG JWT] 收到的 Authorization 头: {authorization!r}")
+
     if not authorization or not authorization.startswith("Bearer"):
         raise HTTPException(401, detail="缺少或非法的 Authorization 头")
 

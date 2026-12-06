@@ -20,6 +20,7 @@ dependencies = [
     "langchain-text-splitters>=1.2.0",
     "langchain-huggingface>=1.3.0",
     "sentence-transformers>=6.3.0",
+    "streamlit>=1.68.0",
     # "uvicorn[standard]>=0.32.0",
     # "httpx>=0.28.0",
     # ---- 第3月：HITL + 容错 ----
