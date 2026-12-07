@@ -2,6 +2,7 @@ from pydantic import BaseModel
 from fastapi import HTTPException,Depends, APIRouter, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import HumanMessage
+from langgraph.types import Command
 from src.security.jwt_auth import get_current_user_info, create_token
 import uuid
 import json
@@ -15,6 +16,10 @@ class ChatRequest(BaseModel):
 class UserRequest(BaseModel):
     user_id:str
     role:str
+
+class ApprovalRequest(BaseModel):
+    thread_id:str
+    decision:str
 
 @router.post("/chat")
 async def chat(request: Request, chatRequest:ChatRequest, role:str = Depends(get_current_user_info)):
@@ -42,6 +47,14 @@ async def chat(request: Request, chatRequest:ChatRequest, role:str = Depends(get
         },
         config = config
     )
+
+    snapshot = await request.app.state.graph_instance.aget_state(config)
+    if snapshot.next:
+        return {
+            "thread_id": config.get("configurable",{}).get("thread_id"),
+            "status": "interrupted",
+            "interrupt_info": snapshot.tasks[0].interrupts[0].value if snapshot.tasks else None
+        }
 
     return {
         "thread_id": thread_id,
@@ -109,6 +122,28 @@ async def chat_stream(request: Request, body: ChatRequest, role:str = Depends(ge
             yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
     
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@router.post("/approval")
+async def approval(request: Request, approvalRequest:ApprovalRequest, role:str = Depends(get_current_user_info))-> dict:
+    graph_instance = request.app.state.graph_instance
+    config = {
+        "configurable" : {
+            "thread_id": approvalRequest.thread_id,
+            "role": role,
+            "mcp_tools": request.app.state.mcp_tools,
+            "mcp_tools_by_name": request.app.state.mcp_tools_by_name
+        }
+    }
+
+    result = await graph_instance.ainvoke(
+        Command(resume=approvalRequest.decision),
+        config = config
+    )
+
+    return {
+        "status": "completed",
+        "reply": result["messages"][-1].content
+    }
 
 @router.get("/")
 def index()->str:

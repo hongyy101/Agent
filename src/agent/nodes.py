@@ -2,11 +2,11 @@
 from datetime import datetime
 from langchain_core.runnables import RunnableConfig
 from langchain_openai import ChatOpenAI
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage, SystemMessage
 from .state import AgentState
-from src.tools.client import load_tools_resilient
 from src.security.policy_engine import PolicyEngine
 from src.tools.mcp_servers.schemas import ErrorCode
+from langgraph.types import interrupt
 import os
 import json
 
@@ -35,13 +35,19 @@ async def call_model(state: AgentState, config: RunnableConfig) -> dict:
 
     for t in mcp_tools:
         decision = _policy_engine.get_decision(t.name, role)
-        if decision == "allow":
+        if decision in ["allow","require_approval"]:
             allowed_tools.append(t)
 
+    system_prompt = f"""你是一个严谨的助手。当前你的角色是 {role}。
+    **重要指令：如果用户要求执行删除等敏感操作，你必须直接调用对应的工具函数（如 delete_user），绝不能用自然语言询问用户是否确认。系统会自动触发人工审批流程，你不需要自己向用户二次确认。**
+    以下是你可以使用的工具列表：{[t.name for t in allowed_tools]}。
+    如果你需要使用工具，请严格根据工具描述调用。如果不确定，请直接回答或询问用户。"""
     print(f"[call_model] role={role}, 允许使用的工具: {[t.name for t in allowed_tools]}")
 
+    messages = [SystemMessage(content=system_prompt)] + state["messages"]
+
     llm_with_tools  = llm.bind_tools(allowed_tools) if mcp_tools else llm
-    response = await llm_with_tools.ainvoke(state['messages'])
+    response = await llm_with_tools.ainvoke(messages)
 
     return {"messages": [response]}
 
@@ -120,16 +126,31 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             continue
 
         if decision == "require_approval":
-            tool_messages.append(ToolMessage(
-                content= json.dumps({
-                    "error":True,
-                    "code": ErrorCode.APPROVAL_REQUIRED,
-                    "message":  f"工具 {tool_name} 需要人工审批，当前流程暂不支持",
-                    "retryable": False
-                }, ensure_ascii= False),
-                tool_call_id = tool_call_id
-            ))
-            continue
+                        
+            approval = interrupt({
+                "type" : "approval_required",
+                "tool_name": tool_name,
+                "tool_args": query,
+                "tool_call_id": tool_call_id,
+                "message": f"是否批准执行 {tool_name}？"
+            })
+
+            if isinstance(approval, dict):
+                is_approved = approval.get("decision") == "approved"
+            else:
+                is_approved = approval == "approved"
+
+            if not is_approved:
+                tool_messages.append(ToolMessage(
+                    content=json.dumps({
+                        "error":True,
+                        "code": ErrorCode.APPROVAL_DENIED,
+                        "message": "用户拒绝了此操作",
+                        "retryable": False
+                    },ensure_ascii=False),
+                    tool_call_id = tool_call_id
+                ))
+                continue
 
         if tool is None:
             tool_messages.append(ToolMessage(

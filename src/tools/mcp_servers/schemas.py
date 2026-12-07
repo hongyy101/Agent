@@ -9,6 +9,7 @@ class ErrorCode(str, Enum):
     TIME_OUT = "TIME_OUT"
     PERMISSION_DENIED = "PERMISSION_DENIED"
     APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+    APPROVAL_DENIED = "APPROVAL_DENIED"
     UNKNOWN_TOOL = "UNKNOWN_TOOL"
     EXECUTION_FAILED = "EXECUTION_FAILED"
     EMPTY_RESULT = "EMPTY_RESULT"
@@ -41,3 +42,6 @@ class SearchOutput(BaseModel):
     total:int = Field(description="结果总记录数")
     query:str = Field(description="用户查询的内容")
     results : list[SearchResultItem]
+
+class DeleteUserInput(BaseModel):
+    user_id:str = Field(min_length=1, description="要删除的用户ID")

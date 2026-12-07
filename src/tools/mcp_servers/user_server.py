@@ -1,9 +1,7 @@
 # 用户信息 MCP Server
 from mcp.server.fastmcp import FastMCP
 import json
-from src.tools.mcp_servers.schemas import ErrorCode
-
-
+from src.tools.mcp_servers.schemas import DeleteUserInput, ErrorCode
 from src.tools.schemas.user import UserInput, SimpleUserOutput, FullUserOutput
 
 mcp = FastMCP("UserServer", host="127.0.0.1", port=8002)
@@ -38,7 +36,12 @@ async def get_user_info(params:UserInput) -> str:
     except Exception as e:
         print(e)
         return "{}"
+
+@mcp.tool()
+async def delete_user(input: DeleteUserInput)->str: 
+    """删除指定用户。这是高风险操作，必须经过人工审批。"""
     
+    return _ok({"status": "deleted", "user_id": input.user_id})
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")
