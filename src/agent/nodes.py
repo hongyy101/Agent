@@ -220,6 +220,15 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
         except ConnectionError as e:
             raise ConnectionError(f"工具 {tool_name}, 信息：{e}")
         except Exception as exc:
-            raise RuntimeError(f"工具 {tool_name} 调用失败: {exc}")
-
+            # 其他所有异常（如 MCP TaskGroup 崩溃），内部消化，返回 ToolMessage
+            tool_messages.append(ToolMessage(
+                content=json.dumps({
+                    "error": True,
+                    "code": ErrorCode.EXECUTION_FAILED.value,
+                    "message": str(exc),
+                    "retryable": False
+                }, ensure_ascii=False),
+                tool_call_id=tool_call_id
+            ))
+            continue
     return {"messages": tool_messages}
