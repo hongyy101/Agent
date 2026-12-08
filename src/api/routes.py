@@ -140,6 +140,14 @@ async def approval(request: Request, approvalRequest:ApprovalRequest, role:str =
         config = config
     )
 
+    snapshot = await request.app.state.graph_instance.aget_state(config)
+    if snapshot.next:
+      return {
+                  "thread_id": approvalRequest.thread_id,
+                  "status": "interrupted",
+                  "interrupt_info": snapshot.tasks[0].interrupts[0].value if snapshot.tasks else None
+              }  
+
     return {
         "status": "completed",
         "reply": result["messages"][-1].content
