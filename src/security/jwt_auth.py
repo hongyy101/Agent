@@ -3,6 +3,7 @@ import jwt
 import os
 from fastapi import Header, HTTPException
 from win32comext import authorization
+from pydantic import BaseModel
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
@@ -19,7 +20,11 @@ async def create_token(user_id:str, role:str)-> str:
     return jwt.encode(payload, os.getenv("SECRET_KEY"), os.getenv("ALGORITHM"))
 
 
-async def get_current_user_info(authorization:str = Header(default=None))-> str:
+class CurrentUser(BaseModel):
+    user_id:str
+    role:str
+
+async def get_current_user_info(authorization:str = Header(default=None))-> CurrentUser:
     print(f"[DEBUG JWT] 收到的 Authorization 头: {authorization!r}")
 
     if not authorization or not authorization.startswith("Bearer"):
@@ -28,7 +33,11 @@ async def get_current_user_info(authorization:str = Header(default=None))-> str:
     token = authorization.split(" ")[1]
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms= [ALGORITHM])
-        return payload.get("role","guest")
+
+        return CurrentUser(
+            user_id = payload.get("sub") or payload.get("user_id") or "",
+            role = payload.get("role","guest"))
+    
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token 已过期")
     except jwt.InvalidTokenError:
