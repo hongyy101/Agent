@@ -3,10 +3,12 @@ from fastapi import HTTPException,Depends, APIRouter, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
-from src.repository.dto.agent_audit_log_response import AgentAuditLogResponse
 from src.security.jwt_auth import CurrentUser, get_current_user_info, create_token
+from src.repository.dto.agent_audit_log_response import AgentAuditLogResponse
 from src.repository.dto.agent_audit_log_create import AgentAuditLogCreate
+from src.repository.dto.approval_ticket_create import ApprovalTicketCreate
 from src.repository.agent_audit_log_repository import AgentAuditLogRespository
+from src.repository.approval_ticket_repository import ApprovalTicketRepository
 import uuid
 import json
 
@@ -24,18 +26,20 @@ class ApprovalRequest(BaseModel):
     thread_id:str
     decision:str
 
-@router.post("/chat")
-async def chat(request: Request, chatRequest:ChatRequest, user: CurrentUser = Depends(get_current_user_info)):
+class ApprovalTicketRequest(BaseModel):
+    decision:str
 
+@router.post("/chat")
+async def chat(request: Request, chatRequest: ChatRequest, user: CurrentUser = Depends(get_current_user_info)):
     if request.app.state.graph_instance is None:
         raise HTTPException(status_code=500, detail="Agent 尚未初始化")
 
-    if user.role not in ["user","admin","guest"]:
+    if user.role not in ["user", "admin", "guest"]:
         raise HTTPException(status_code=403, detail="无效角色")
 
     thread_id = chatRequest.thread_id or str(uuid.uuid4())
 
-    config ={
+    config = {
         "configurable": {
             "thread_id": thread_id,
             "role": user.role,
@@ -46,21 +50,44 @@ async def chat(request: Request, chatRequest:ChatRequest, user: CurrentUser = De
    
     result = await request.app.state.graph_instance.ainvoke(
         {
-            "messages":[HumanMessage(content=chatRequest.message)],"step_count": 0
+            "messages": [HumanMessage(content=chatRequest.message)],
+            "step_count": 0
         },
-        config = config
+        config=config
     )
 
     snapshot = await request.app.state.graph_instance.aget_state(config)
+    
+    # 检查是否被 interrupt 挂起
     if snapshot.next:
+        interrupt_info = snapshot.tasks[0].interrupts[0].value
+
+        # 自动生成审批工单
+        try:
+            ticket_repository = ApprovalTicketRepository()
+            await ticket_repository.create_ticket(ApprovalTicketCreate(
+                thread_id=thread_id,
+                tool_args=json.dumps(interrupt_info.get("tool_args"), ensure_ascii = False), 
+                tool_name=interrupt_info.get("tool_name"),
+                tool_call_id=interrupt_info.get("tool_call_id"),
+                requester=user.user_id,
+                status="PENDING"
+            ))
+        except Exception as e:
+            print(f"[approval ticket] 工单生成失败: {e}")
+
         return {
-            "thread_id": config.get("configurable",{}).get("thread_id"),
+            "thread_id": thread_id,
             "status": "interrupted",
-            "interrupt_info": snapshot.tasks[0].interrupts[0].value if snapshot.tasks else None
+            "interrupt_info": interrupt_info,
+            "role": user.role,  # 👈 关键：必须带上角色，前端才能判断是环内还是带外
+            "message": "操作已挂起"
         }
 
+    # 正常完成
     return {
         "thread_id": thread_id,
+        "status": "completed",
         "role": user.role,
         "reply": result["messages"][-1].content
     }
@@ -186,9 +213,38 @@ def index()->str:
     return "hongyy"
 
 @router.get("/audit_logs")
-def get_audit_logs(limit:int = 10)-> list[AgentAuditLogResponse]:
+def get_audit_logs(limit:int = 10, user: CurrentUser = Depends(get_current_user_info))-> list[AgentAuditLogResponse]:
     repository = AgentAuditLogRespository() 
     return repository.get_recent_logs(limit)
+
+@router.get("/tickets/pending")
+async def get_pending_tickets(role: str = Depends(get_current_user_info)):
+    repository = ApprovalTicketRepository()
+    return await repository.get_pending_tickets()
+
+@router.post("/tickets/{ticket_id}/approve")
+async def approve_ticket(ticket_id:int, body: ApprovalTicketRequest, request: Request, user:CurrentUser = Depends(get_current_user_info)):
+    granph_instance = request.app.state.graph_instance
+    mcp_tools_by_name = request.app.state.mcp_tools_by_name
+    mcp_tools = request.app.state.mcp_tools
+
+    repository =  ApprovalTicketRepository()
+    ticket = await repository.get_ticket_by_id(ticket_id = ticket_id)
+    if ticket:  
+        config = {
+            "configurable" : {
+                "thread_id": ticket.thread_id,
+                "role": user.role,
+                "mcp_tools": mcp_tools,
+                "mcp_tools_by_name": mcp_tools_by_name
+            }
+        }
+
+        await granph_instance.ainvoke(Command(resume=body.decision), config=config)
+        await repository.update_ticket(ticket_id = ticket_id, status = body.decision)
+        return {"status": "success", "ticket_status": body.decision}
+    else:
+        raise HTTPException(status_code = 404, detail="工单不存在或已处理")
 
 @router.post("/create_token")
 async def create_token_endpoint(request: UserRequest)->str:

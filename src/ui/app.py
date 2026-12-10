@@ -56,7 +56,7 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# ================= 4. 审批卡片逻辑 =================
+# ================= 4. 审批卡片逻辑（仅 Admin 环内审批触发） =================
 if st.session_state.pending_approval:
     info = st.session_state.pending_approval
     st.error(f"🚨 **需要人工审批**: 检测到高风险操作 `{info.get('tool_name')}`")
@@ -149,11 +149,27 @@ if prompt := st.chat_input(placeholder_text, disabled=input_disabled):
                     st.error(f"请求失败: {resp.text}")
                 else:
                     data = resp.json()
+                    
+                    # === 核心双轨制判断逻辑 ===
                     if data.get("status") == "interrupted":
-                        st.session_state.pending_approval = data.get("interrupt_info")
                         st.session_state.thread_id = data.get("thread_id")
+                        current_role = data.get("role") # 获取后端返回的角色
+                        
+                        if current_role == "admin":
+                            # Admin 模式：环内审批，把信息存起来弹窗
+                            st.session_state.pending_approval = data.get("interrupt_info")
+                            st.warning("⚠️ 检测到敏感操作，请直接审批（管理员模式）。")
+                            st.session_state.messages.append({"role": "assistant", "content": "⚠️ 等待您的直接审批。"})
+                        else:
+                            # User 模式：带外审批，把弹窗状态清空，转为等待工单
+                            st.session_state.pending_approval = None 
+                            st.info("📩 审批工单已提交，请等待管理员在后台处理。")
+                            st.session_state.messages.append({"role": "assistant", "content": "📩 已提交审批工单，等待管理员处理。"})
+                        
                         st.rerun()
+                        
                     else:
+                        # 正常完成
                         reply = data.get("reply", "")
                         st.markdown(reply)
                         st.session_state.messages.append({"role": "assistant", "content": reply})
