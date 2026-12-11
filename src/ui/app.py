@@ -1,5 +1,6 @@
 import streamlit as st
 import httpx
+from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="Agent 控制台", page_icon="🤖", layout="wide")
 st.title("🤖 企业级 AI Agent 控制台")
@@ -11,9 +12,12 @@ if "pending_approval" not in st.session_state:
     st.session_state.pending_approval = None
 if "thread_id" not in st.session_state:
     st.session_state.thread_id = None
+if "ticket_id" not in st.session_state:
+    st.session_state.ticket_id = None  # 👈 新增：记录当前工单号
+if "polling_active" not in st.session_state:
+    st.session_state.polling_active = False  # 👈 新增：控制是否开启轮询
 
 # ================= 2. 侧边栏（带局部自动刷新） =================
-# 使用 @st.fragment 将侧边栏的审计日志独立出来，每 5 秒只刷新侧边栏
 @st.fragment(run_every=5)
 def render_audit_logs(api_url, clean_token):
     st.subheader("📋 审批审计日志 (实时)")
@@ -43,20 +47,48 @@ with st.sidebar:
         st.session_state.messages = []
         st.session_state.pending_approval = None
         st.session_state.thread_id = None
+        st.session_state.ticket_id = None
+        st.session_state.polling_active = False
         st.rerun()
 
     clean_token = jwt_token.replace("Bearer ", "").strip() if jwt_token else ""
     st.markdown("---")
     
-    # 调用局部的自动刷新函数
     render_audit_logs(api_url, clean_token)
 
-# ================= 3. 渲染历史消息 =================
+# ================= 3. 轮询后台管理员审批状态 =================
+if st.session_state.polling_active and st.session_state.ticket_id:
+    st_autorefresh(interval=3000, key="polling_ticket_refresh")
+    
+    try:
+        headers = {"Authorization": f"Bearer {clean_token}"}
+        resp = httpx.get(f"{api_url}/ticket-status/{st.session_state.ticket_id}", headers=headers)
+        if resp.status_code == 200:
+            data = resp.json()
+            status = data.get("status")
+            
+            if status in ["APPROVED", "REJECTED"]:
+                # 后台处理完了
+                st.session_state.polling_active = False
+                st.session_state.ticket_id = None
+                
+                icon = "✅" if status == "APPROVED" else "🚫"
+                msg = "管理员已批准并执行完毕。" if status == "APPROVED" else "管理员已拒绝该操作。"
+                
+                st.session_state.messages.append({
+                    "role": "assistant", 
+                    "content": f"{icon} 审批流程结束：{msg}"
+                })
+                st.rerun()
+    except Exception as e:
+        print(f"{e}")
+
+# ================= 4. 渲染历史消息 =================
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-# ================= 4. 审批卡片逻辑（仅 Admin 环内审批触发） =================
+# ================= 5. 审批卡片逻辑（仅 Admin 环内审批触发） =================
 if st.session_state.pending_approval:
     info = st.session_state.pending_approval
     st.error(f"🚨 **需要人工审批**: 检测到高风险操作 `{info.get('tool_name')}`")
@@ -71,7 +103,7 @@ if st.session_state.pending_approval:
                 try:
                     resp = httpx.post(
                         f"{api_url}/approval",
-                        json={"thread_id": st.session_state.thread_id, "decision": "approved"},
+                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "approved"},
                         headers=headers, timeout=60.0
                     )
                     
@@ -98,7 +130,7 @@ if st.session_state.pending_approval:
                 try:
                     resp = httpx.post(
                         f"{api_url}/approval",
-                        json={"thread_id": st.session_state.thread_id, "decision": "rejected"},
+                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "rejected"},
                         headers=headers, timeout=60.0
                     )
                     
@@ -118,9 +150,16 @@ if st.session_state.pending_approval:
                 except Exception as e:
                     st.error(f"取消请求异常: {e}")
 
-# ================= 5. 聊天输入区 =================
-input_disabled = (clean_token == "") or (st.session_state.pending_approval is not None)
-placeholder_text = "请先处理上方的审批请求..." if st.session_state.pending_approval else "请输入你的问题..."
+# ================= 6. 聊天输入区 =================
+# 如果有待审批 或 正在等待轮询，则禁用输入
+input_disabled = (clean_token == "") or (st.session_state.pending_approval is not None) or st.session_state.polling_active
+
+if st.session_state.polling_active:
+    placeholder_text = "等待管理员审批中，请稍候..."
+elif st.session_state.pending_approval:
+    placeholder_text = "请先处理上方的审批请求..."
+else:
+    placeholder_text = "请输入你的问题..."
 
 if prompt := st.chat_input(placeholder_text, disabled=input_disabled):
     st.session_state.messages.append({"role": "user", "content": prompt})
@@ -153,17 +192,20 @@ if prompt := st.chat_input(placeholder_text, disabled=input_disabled):
                     # === 核心双轨制判断逻辑 ===
                     if data.get("status") == "interrupted":
                         st.session_state.thread_id = data.get("thread_id")
-                        current_role = data.get("role") # 获取后端返回的角色
+                        st.session_state.ticket_id = data.get("ticket_id") # 👈 同步保存 ticket_id
+                        current_role = data.get("role")
                         
                         if current_role == "admin":
-                            # Admin 模式：环内审批，把信息存起来弹窗
+                            # Admin 模式：环内审批
                             st.session_state.pending_approval = data.get("interrupt_info")
+                            st.session_state.polling_active = False
                             st.warning("⚠️ 检测到敏感操作，请直接审批（管理员模式）。")
                             st.session_state.messages.append({"role": "assistant", "content": "⚠️ 等待您的直接审批。"})
                         else:
-                            # User 模式：带外审批，把弹窗状态清空，转为等待工单
+                            # User 模式：带外审批
                             st.session_state.pending_approval = None 
-                            st.info("📩 审批工单已提交，请等待管理员在后台处理。")
+                            st.session_state.polling_active = True # 👈 开启轮询！
+                            st.info("📩 审批工单已提交，请等待管理员在后台处理...")
                             st.session_state.messages.append({"role": "assistant", "content": "📩 已提交审批工单，等待管理员处理。"})
                         
                         st.rerun()

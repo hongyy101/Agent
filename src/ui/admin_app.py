@@ -32,7 +32,7 @@ try:
                 col1, col2 = st.columns(2)
                 with col1:
                     if st.button("✅ 批准", key=f"approve_{t['id']}", use_container_width=True, type="primary"):
-                        res = httpx.post(f"{api_url}/tickets/{t['id']}/approve", json={"decision": "APPROVED"}, headers=headers)
+                        res = httpx.post(f"{api_url}/tickets/{t['id']}/approve", json={"thread_id": t['thread_id'], "decision": "APPROVED"}, headers=headers)
                         if res.status_code == 200:
                             st.success("已批准并恢复 Agent 执行！")
                             st.rerun()
@@ -40,7 +40,7 @@ try:
                             st.error(f"操作失败: {res.text}")
                 with col2:
                     if st.button("❌ 拒绝", key=f"reject_{t['id']}", use_container_width=True):
-                        res = httpx.post(f"{api_url}/tickets/{t['id']}/approve", json={"decision": "REJECTED"}, headers=headers)
+                        res = httpx.post(f"{api_url}/tickets/{t['id']}/approve", json={"thread_id": t['thread_id'], "decision": "REJECTED"}, headers=headers)
                         if res.status_code == 200:
                             st.warning("已拒绝该操作。")
                             st.rerun()

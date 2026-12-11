@@ -1,0 +1,37 @@
+from pydantic import BaseModel, Field,ConfigDict
+from typing import Optional
+from datetime import datetime
+
+class ApprovalTicketRequest(BaseModel):
+    thread_id:str
+    decision:str
+
+class ApprovalRequest(ApprovalTicketRequest):
+    ticket_id: int
+
+class AgentAuditLogCreate(BaseModel):
+    thread_id:str = Field(description="thread_id")
+    operator:str = Field(description="operator")
+    role:str = Field(description="role")
+    tool_name:str = Field(description="tool_name")
+    tool_call_id:str = Field(description="tool_call_id")
+    decision:str = Field(description="decision")
+    tool_args: Optional[dict] = Field(description="tool_args")
+    model_config = ConfigDict(from_attributes=True)
+
+class AgentAuditLogResponse(AgentAuditLogCreate):
+    id:int = Field(description="id")
+    created_at: datetime
+
+class ApprovalTicketCreate(BaseModel):
+    thread_id:str = Field(description="thread_id")
+    tool_name:str = Field(description="tool_name")
+    tool_call_id:str =  Field(description="tool_call_id")
+    tool_args:str = Field(description="tool_args")
+    requester:str = Field(description="requester")
+    status:str = Field(description="status")
+
+class ApprovalTicketResponse(ApprovalTicketCreate):
+    id:int = Field(description="id")
+    created_at:datetime = Field(description="created_at")
+    updated_at:datetime = Field(description="updated_at")
