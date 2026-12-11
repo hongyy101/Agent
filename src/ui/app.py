@@ -71,7 +71,7 @@ if st.session_state.pending_approval:
                 try:
                     resp = httpx.post(
                         f"{api_url}/approval",
-                        json={"thread_id": st.session_state.thread_id, "decision": "approved"},
+                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "approved"},
                         headers=headers, timeout=60.0
                     )
                     
@@ -98,7 +98,7 @@ if st.session_state.pending_approval:
                 try:
                     resp = httpx.post(
                         f"{api_url}/approval",
-                        json={"thread_id": st.session_state.thread_id, "decision": "rejected"},
+                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "rejected"},
                         headers=headers, timeout=60.0
                     )
                     
@@ -153,6 +153,7 @@ if prompt := st.chat_input(placeholder_text, disabled=input_disabled):
                     # === 核心双轨制判断逻辑 ===
                     if data.get("status") == "interrupted":
                         st.session_state.thread_id = data.get("thread_id")
+                        st.session_state.ticket_id = data.get("ticket_id")
                         current_role = data.get("role") # 获取后端返回的角色
                         
                         if current_role == "admin":
