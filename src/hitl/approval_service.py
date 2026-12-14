@@ -5,6 +5,7 @@ from fastapi.requests import Request
 from src.security.jwt_auth import CurrentUser
 from src.hitl.approval_store import ApprovalTicketRepository, AgentAuditLogRespository
 import json
+from datetime import datetime, timedelta
 
 async def process_approval_core(request: Request, 
                                 decision:str,
@@ -71,7 +72,8 @@ async def process_approval_core(request: Request,
             tool_name=next_interrupt_into.get("tool_name"),
             tool_call_id=next_interrupt_into.get("tool_call_id"),
             requester=user.user_id,
-            status="PENDING"
+            status="PENDING",
+            expires_at=datetime.now() + timedelta(minutes=5)
         ))
 
         return {

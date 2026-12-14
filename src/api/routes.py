@@ -9,6 +9,7 @@ from src.hitl.approval_store import ApprovalTicketRepository
 from src.hitl.interrupt_handler import get_interrupt_into
 import uuid
 import json
+from datetime import datetime, timedelta
 
 router = APIRouter()
 router.include_router(approval_router)
@@ -63,7 +64,8 @@ async def chat(request: Request, chatRequest: ChatRequest, user: CurrentUser = D
                 tool_name=interrupt_info.get("tool_name"),
                 tool_call_id=interrupt_info.get("tool_call_id"),
                 requester=user.user_id,
-                status="PENDING"
+                status="PENDING",
+                expires_at= datetime.now() + timedelta(minutes=5)
             ))
         except Exception as e:
             print(f"[approval ticket] 工单生成失败: {e}")

@@ -61,12 +61,12 @@ class ApprovalTicketRepository:
                 cur.execute(
                     '''
                         insert into approval_tickets
-                            (thread_id, tool_name, tool_call_id, tool_args, requester, status)
+                            (thread_id, tool_name, tool_call_id, tool_args, requester, status, expires_at)
                         values
-                            (%s, %s, %s, %s, %s, %s)
+                            (%s, %s, %s, %s, %s, %s, %s)
                         returning id
                     ''',
-                    (ticket.thread_id, ticket.tool_name, ticket.tool_call_id, ticket.tool_args, ticket.requester, ticket.status)
+                    (ticket.thread_id, ticket.tool_name, ticket.tool_call_id, ticket.tool_args, ticket.requester, ticket.status, ticket.expires_at)
                 )
                 result = cur.fetchone()
                 ticket_id = result[0] if result else None
@@ -92,7 +92,33 @@ class ApprovalTicketRepository:
                     requester = t[5],
                     status = t[6],
                     created_at = t[7],
-                    updated_at = t[8]
+                    updated_at = t[8],
+                    expires_at = t[9],
+                    timeout_reason = t[10]
+                ) for t in rows]
+
+    async def get_expired_tickets(self)->list[ApprovalTicketResponse]:
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    '''
+                        select * from approval_tickets where status = 'PENDING' and expires_at < now()
+                        order by created_at desc
+                    '''
+                )
+                rows = cur.fetchall()
+                return [ApprovalTicketResponse(
+                    id = t[0],
+                    thread_id = t[1],
+                    tool_name = t[2],
+                    tool_call_id = t[3],
+                    tool_args = json.dumps(t[4],ensure_ascii = False),
+                    requester = t[5],
+                    status = t[6],
+                    created_at = t[7],
+                    updated_at = t[8],
+                    expires_at = t[9],
+                    timeout_reason = t[10]
                 ) for t in rows]
 
     async def get_ticket_by_id(self, ticket_id: int)-> ApprovalTicketResponse:
@@ -112,7 +138,9 @@ class ApprovalTicketRepository:
                                     requester = result[5],
                                     status = result[6],
                                     created_at = result[7],
-                                    updated_at = result[8])
+                                    updated_at = result[8],
+                                    expires_at = result[9],
+                                    timeout_reason = result[10])
 
     async def update_ticket(self, ticket_id:int, status:str):
          with psycopg.connect(self.dsn) as conn:
@@ -122,3 +150,12 @@ class ApprovalTicketRepository:
                 ''',
                 (status, ticket_id))
                 conn.commit()
+
+    async def mark_ticket_timeout(self, ticket_id:int):
+            with psycopg.connect(self.dsn) as conn:
+                with conn.cursor() as cur:
+                    cur.execute('''
+                        update approval_tickets set status = 'REJECTED', timeout_reason = 'TIMEOUT', updated_at = now() where id = %s
+                    ''',
+                    (ticket_id,))
+                    conn.commit()

@@ -30,6 +30,8 @@ class ApprovalTicketCreate(BaseModel):
     tool_args:str = Field(description="tool_args")
     requester:str = Field(description="requester")
     status:str = Field(description="status")
+    expires_at:datetime = Field(description="expires_at")
+    timeout_reason:Optional[str] = Field(default= None, description="timeout_reason")
 
 class ApprovalTicketResponse(ApprovalTicketCreate):
     id:int = Field(description="id")

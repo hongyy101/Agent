@@ -7,6 +7,8 @@ from src.agent.checkpointer import get_checkpointer
 from src.agent.graph import build_react_graph
 from src.tools.client import load_tools_resilient
 from src.api.routes import router
+from src.hitl.timeout_worker import scan_and_timeout_tickets
+import asyncio
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -21,8 +23,18 @@ async def lifespan(app: FastAPI):
         app.state.mcp_tools = []
         app.state.mcp_tools_by_name = {}
 
+    timeout_task = asyncio.create_task(
+        scan_and_timeout_tickets(
+            app.state.graph_instance,
+            app.state.mcp_tools,
+            app.state.mcp_tools_by_name
+        )
+    )
+
     print("[API] Agent 初始化完成！")
-    yield  # 必须加 yield
+    yield
+
+    timeout_task.cancel()
     print("[API] 正在关闭应用...")
 
 app = FastAPI(title="Agent App", lifespan=lifespan, debug=True)
