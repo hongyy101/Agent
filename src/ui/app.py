@@ -29,7 +29,7 @@ def render_audit_logs(api_url, clean_token):
             if logs:
                 for log in logs:
                     time_str = log["created_at"][11:19]
-                    icon = "✅" if log["decision"] == "approved" else "🚫"
+                    icon = "✅" if log["decision"] == "APPROVED" else "🚫"
                     st.caption(f"{icon} `{time_str}` | {log['operator']} 操作了 `{log['tool_name']}`")
             else:
                 st.info("暂无审批记录")
@@ -67,14 +67,21 @@ if st.session_state.polling_active and st.session_state.ticket_id:
             data = resp.json()
             status = data.get("status")
             
-            if status in ["APPROVED", "REJECTED"]:
+            if status in ["APPROVED", "REJECTED", "TIMEOUT"]:
                 # 后台处理完了
                 st.session_state.polling_active = False
                 st.session_state.ticket_id = None
                 
-                icon = "✅" if status == "APPROVED" else "🚫"
-                msg = "管理员已批准并执行完毕。" if status == "APPROVED" else "管理员已拒绝该操作。"
-                
+                if status == "APPROVED": 
+                    icon = "✅" 
+                    msg = "管理员已批准并执行完毕。"
+                elif status == "REJECTED":
+                    icon = "🚫"
+                    msg = "管理员已拒绝该操作。"
+                elif status == "TIMEOUT":
+                     icon = "⏳"
+                     msg = "管理员长时间未处理，该操作已超时自动熔断，图状态已强制结束。"
+                   
                 st.session_state.messages.append({
                     "role": "assistant", 
                     "content": f"{icon} 审批流程结束：{msg}"
@@ -103,7 +110,7 @@ if st.session_state.pending_approval:
                 try:
                     resp = httpx.post(
                         f"{api_url}/approval",
-                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "approved"},
+                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "APPROVED"},
                         headers=headers, timeout=60.0
                     )
                     
@@ -130,7 +137,7 @@ if st.session_state.pending_approval:
                 try:
                     resp = httpx.post(
                         f"{api_url}/approval",
-                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "rejected"},
+                        json={"thread_id": st.session_state.thread_id, "ticket_id": st.session_state.ticket_id, "decision": "REJECTED"},
                         headers=headers, timeout=60.0
                     )
                     

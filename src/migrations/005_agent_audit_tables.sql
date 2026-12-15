@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS agent_audit_log (
     role VARCHAR(50) NOT NULL,            -- 操作人角色（user/admin）
     tool_name VARCHAR(100) NOT NULL,      -- 被审批的工具
     tool_call_id VARCHAR(255) NOT NULL,   -- 具体的工具调用ID
-    decision VARCHAR(50) NOT NULL,        -- approved / rejected
+    decision VARCHAR(50) NOT NULL,        -- APPROVED / REJECTED
     tool_args JSONB,                      -- 工具的入参（比如用户ID）
     created_at TIMESTAMPTZ DEFAULT NOW()  -- 审批时间戳
 );

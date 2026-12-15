@@ -136,9 +136,9 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             })
 
             if isinstance(approval, dict):
-                is_approved = approval.get("decision") == "approved"
+                is_approved = approval.get("decision") == "APPROVED"
             else:
-                is_approved = approval == "approved"
+                is_approved = approval == "APPROVED"
 
             if not is_approved:
                 tool_messages.append(ToolMessage(

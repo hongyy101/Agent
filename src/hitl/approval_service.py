@@ -13,6 +13,17 @@ async def process_approval_core(request: Request,
                                 user: CurrentUser,
                                 ticket_id:int = None):
     """统一的审批处理核心逻辑：更新工单 -> 唤醒图 -> 写审计"""
+
+    # 1. 更新工单状态
+    if ticket_id:
+        ticket_repository =  ApprovalTicketRepository()
+        ticket = await ticket_repository.get_ticket_by_id(ticket_id = ticket_id)
+        if ticket:  
+           updated = await ticket_repository.update_ticket(ticket_id = ticket_id, status = decision)
+           if not updated:
+               raise HTTPException(status_code=409, detail="该工单已被其他人处理，请刷新页面")
+        else:
+            raise HTTPException(status_code = 404, detail="工单不存在或已处理")    
     
     graph_instance = request.app.state.graph_instance
 
@@ -25,17 +36,17 @@ async def process_approval_core(request: Request,
             }
         }
     
-    # 1. 拿当前挂起的工具信息
+    # 2. 拿当前挂起的工具信息
     interrupt_into = await get_interrupt_into(graph_instance=graph_instance, config=config)
     print(f"拿当前挂起的工具信息{interrupt_into}")
 
     if not interrupt_into:
         raise HTTPException(status_code=400, detail="当前没有需要审批的操作，或已处理完毕。")
 
-    # 2. 恢复图执行
+    # 3. 恢复图执行
     result = await resume_graph(graph_instance=graph_instance, config=config, decision=decision)
 
-    # 3. 写审计日志
+    # 4. 写审计日志
     audit_repository = AgentAuditLogRespository()
     log = AgentAuditLogCreate(
             thread_id=thread_id,
@@ -51,15 +62,6 @@ async def process_approval_core(request: Request,
         await audit_repository.insert_agent_audit_log(log=log)
     except Exception as e:
         print(f"[audit] 审计日志写入失败: {e}")
-
-    # 4. 更新工单状态
-    if ticket_id:
-        ticket_repository =  ApprovalTicketRepository()
-        ticket = await ticket_repository.get_ticket_by_id(ticket_id = ticket_id)
-        if ticket:  
-            await ticket_repository.update_ticket(ticket_id = ticket_id, status = decision)
-        else:
-            raise HTTPException(status_code = 404, detail="工单不存在或已处理")    
 
     # 5. 检查是否还有下一个挂起（多工具并发）
     next_interrupt_into = await get_interrupt_into(graph_instance=graph_instance, config=config)

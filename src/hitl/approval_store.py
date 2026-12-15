@@ -142,20 +142,33 @@ class ApprovalTicketRepository:
                                     expires_at = result[9],
                                     timeout_reason = result[10])
 
-    async def update_ticket(self, ticket_id:int, status:str):
+    async def update_ticket(self, ticket_id:int, status:str) -> bool:
          with psycopg.connect(self.dsn) as conn:
             with conn.cursor() as cur:
                 cur.execute('''
-                    update approval_tickets set status = %s, updated_at = now() where id = %s
+                    update approval_tickets 
+                    set status = %s, 
+                        updated_at = now() 
+                    where id = %s and status = 'PENDING'
+                    returning id
                 ''',
                 (status, ticket_id))
+                row = cur.fetchone()
                 conn.commit()
+                return row is not None
 
-    async def mark_ticket_timeout(self, ticket_id:int):
+    async def mark_ticket_timeout(self, ticket_id:int) -> bool:
             with psycopg.connect(self.dsn) as conn:
                 with conn.cursor() as cur:
                     cur.execute('''
-                        update approval_tickets set status = 'REJECTED', timeout_reason = 'TIMEOUT', updated_at = now() where id = %s
+                        update approval_tickets 
+                        set status = 'TIMEOUT', 
+                            timeout_reason = 'TIMEOUT', 
+                            updated_at = now() 
+                        where id = %s and status = 'PENDING'
+                        returning id
                     ''',
                     (ticket_id,))
+                    row = cur.fetchone()
                     conn.commit()
+                    return row is not None

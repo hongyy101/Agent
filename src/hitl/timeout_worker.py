@@ -21,7 +21,10 @@ async def scan_and_timeout_tickets(graph_instance: StateGraph,mcp_tools:list, mc
             for t in expired_tickets:
 
                 print(f"[TIMEOUT WORKER] 发现过期工单 #{t.id} ({t.tool_name})，正在自动熔断...")
-                await repository.mark_ticket_timeout(t.id)  
+                updated = await repository.mark_ticket_timeout(t.id)  
+                if not updated:
+                    print(f"[TIMEOUT WORKER] 工单 #{t.id} 已被其他人处理，跳过")
+                    continue
 
                 config = {
                     "configurable" : {
@@ -43,7 +46,7 @@ async def scan_and_timeout_tickets(graph_instance: StateGraph,mcp_tools:list, mc
                             role="SYSTEM",
                             tool_name=t.tool_name,
                             tool_call_id=t.tool_call_id,
-                            decision="rejected",
+                            decision="REJECTED",
                             tool_args=interrupt_into.get("tool_args")
                         )
                     )
