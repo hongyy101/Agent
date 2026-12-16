@@ -101,6 +101,10 @@
 | 2026-11-20 | None \| str 运算符误用 | 改成 dsn or os.getenv(...) | ✅ |
 | 2026-11-22 | 单 Client 包所有 Server 导致一损俱损 | 改为每 Server 独立加载、独立降级 | ✅ |
 | 2026-11-25 | 框架级 RetryPolicy 用于业务错误导致节点级并发污染 | 明确重试边界：RetryPolicy 用于基础设施故障，业务错误在 Tool 层按 for 循环隔离重试 | ✅ |
+| 2026-12-10 | 内环审批后工单仍为 PENDING，管理员端出现幽灵工单 | 审批通过时用 ticket_id 精准更新工单状态 | ✅ |
+| 2026-12-14 | 超时 Worker 中 os.getenv("SCAN_TIME") 返回字符串导致 asyncio.sleep 报错 | 转成 int 并设默认值 | ✅ |
+| 2026-12-15 | 并发审批时两个请求同时 resume 图 | 用 UPDATE ... WHERE status='PENDING' RETURNING id 乐观锁，先抢锁再恢复图，失败返回 409 | ✅ |
+| 2026-12-15 | 超时 Worker 传 decision="TIMEOUT" 被 Literal 拒绝 | 统一 decision 为 APPROVED/REJECTED，超时语义用 timeout_reason 表达 | ✅ |
 
 ## 阶段性里程碑
 

@@ -7,6 +7,7 @@ from .state import AgentState
 from src.security.policy_engine import PolicyEngine
 from src.tools.mcp_servers.schemas import ErrorCode
 from langgraph.types import interrupt
+from src.resilience.circuit_breaker import CircuitBreaker
 import os
 import json
 
@@ -16,6 +17,8 @@ llm = ChatOpenAI(
         openai_api_key=os.getenv("DEEPSEEK_API_KEY"),
         base_url=os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
         )
+
+_breakers: dict[str, CircuitBreaker] = {}
 
 async def call_model(state: AgentState, config: RunnableConfig) -> dict:
     """
@@ -101,6 +104,20 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
         tool = mcp_tools_by_name.get(tool_name)  
         decision = _policy_engine.get_decision(tool_name, role)
 
+        breaker = _get_breaker(tool_name=tool_name)
+        if not breaker.allow_request():
+            tool_messages.append(ToolMessage(
+                content=json.dumps({
+                    "error": True,
+                    "code": "CIRCUIT_OPEN",
+                    "message": f"工具 {tool_name} 连续失败，断路器已跳闸，暂时不可用",
+                    "retryable": False
+                }, ensure_ascii=False),
+                tool_call_id=tool_call_id
+            ))
+            print(f'工具 {tool_name} 连续失败，断路器已跳闸，暂时不可用')
+            continue
+
         if not tool_call_id:
             tool_messages.append(ToolMessage(
                 content=json.dumps({
@@ -178,15 +195,14 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
                         "message": "工具返回为空", "retryable": False
                     }, 
                     ensure_ascii=False), tool_call_id=tool_call_id))
+                breaker.record_failure()
                 continue
 
             try:
                 obj = json.loads(text)
-
-
             except json.JSONDecodeError:
                 print(f"[tools_node] {tool_name} 返回非 JSON 文本: {text[:200]}")
-
+                breaker.record_failure()
                 tool_messages.append(ToolMessage(
                 content=json.dumps({
                         "error": True,
@@ -199,14 +215,16 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
                 continue
 
             if isinstance(obj, dict) and obj.get("ok") is True:
+                breaker.record_success()
                 tool_messages.append(ToolMessage(content=json.dumps(obj.get("data"),ensure_ascii=False), tool_call_id=tool_call_id))
                 continue
 
             error = obj.get("error",{})
             if error.get("retryable") is True:
+                breaker.record_failure()
                 err_msg = error.get("message", str(error))
                 err_code = error.get("code")
-                if err_code =="SERVICE_UNAVAILABLE":
+                if err_code == ErrorCode.SERVICE_UNAVAILABLE.value:
                     print(f"[DEBUG] 准备抛出异常，当前时间: {datetime.now()}")
                     raise ConnectionError(f"工具 {tool_name} 服务不可用: {err_msg}")
                 else:
@@ -216,10 +234,13 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             tool_messages.append(ToolMessage(content=text, tool_call_id=tool_call_id))  
 
         except TimeoutError as e:
+            breaker.record_failure()
             raise TimeoutError(f"工具 {tool_name}, 信息：{e}")
         except ConnectionError as e:
+            breaker.record_failure()
             raise ConnectionError(f"工具 {tool_name}, 信息：{e}")
         except Exception as exc:
+            breaker.record_failure()
             # 其他所有异常（如 MCP TaskGroup 崩溃），内部消化，返回 ToolMessage
             tool_messages.append(ToolMessage(
                 content=json.dumps({
@@ -232,3 +253,9 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             ))
             continue
     return {"messages": tool_messages}
+
+def _get_breaker(tool_name:str)-> CircuitBreaker:
+    if tool_name not in _breakers:
+        _breakers[tool_name] = CircuitBreaker()
+
+    return _breakers[tool_name]

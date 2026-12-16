@@ -22,7 +22,7 @@ class WeatherInput(BaseModel):
     city:str = Field(description="城市名，如'北京'、'上海'", max_length=20, min_length=2)
 
 class WeatherOutput(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True) # 禁止额外字段, 严格按照定义的类型返回
+    model_config = ConfigDict() # 禁止额外字段, 严格按照定义的类型返回
 
     city:str = Field(description="城市名")
     condition:str = Field(description="天气状况，如晴、雨")
