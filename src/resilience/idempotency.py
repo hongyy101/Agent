@@ -9,7 +9,7 @@ def build_idempotency_key(tool_name:str, args:dict) -> str:
     raw = f'{tool_name}:{normalized}'
     return hashlib.sha256(raw.encode()).hexdigest()
 
-async def try_acquire(idempotency_key:str, tool_name:str) -> tuple[bool, dict | None]:
+async def try_acquire(idempotency_key:str, tool_name:str, pending_ttl_seconds: int = 300) -> tuple[bool, dict | None]:
     """
     尝试抢执行权。返回 (是否抢到, 已完成缓存结果或 None)。
     抢到 → (True, None)，可以执行工具。
@@ -33,11 +33,36 @@ async def try_acquire(idempotency_key:str, tool_name:str) -> tuple[bool, dict | 
             cur.execute('''
                 select status, result from idempotency_records where idempotency_key=%s
             ''', (idempotency_key,))
-            raw = cur.fetchone()
+            row = cur.fetchone()
             conn.commit()
+
+            if row is None:
+                return False, None
+
+            status, result = row[0], row[1]
             
-            if raw and raw[0] == 'COMPLETED':
-                return False, raw[1]
+            if status == 'COMPLETED':
+                return False, result
+
+             # PENDING / FAILED 超过 TTL 允许重新抢锁
+            if status in ('PENDING', 'FAILED'):
+                cur.execute(
+                    """
+                    update idempotency_records
+                    set status='PENDING', result=null, created_at=now()
+                    where idempotency_key=%s
+                      and status in ('PENDING','FAILED')
+                      and created_at < now() - (%s * interval '1 second')
+                    returning idempotency_key
+                    """,
+                    (idempotency_key, pending_ttl_seconds)
+                )
+                if cur.fetchone() is not None:
+                    conn.commit()
+                    print("PENDING / FAILED 超过 TTL 允许重新抢锁")
+                    return True, None
+
+            conn.commit()
             return False, None
 
 async def save_result(idempotency_key:str, result:dict,  status:str = "COMPLETED"):

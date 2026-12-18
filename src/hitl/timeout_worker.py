@@ -37,7 +37,7 @@ async def scan_and_timeout_tickets(graph_instance: StateGraph,mcp_tools:list, mc
 
                 interrupt_into = await get_interrupt_into(graph_instance, config)
                 if interrupt_into:
-                    await resume_graph(graph_instance, "EXPISED", config)
+                    await resume_graph(graph_instance, "REJECTED", config)
 
                     await log.insert_agent_audit_log(
                         AgentAuditLogCreate(

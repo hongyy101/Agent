@@ -1,14 +1,14 @@
 # agent 节点、tools 节点
-from datetime import datetime
 from langchain_core.runnables import RunnableConfig
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import AIMessage, ToolMessage, SystemMessage
 from .state import AgentState
 from src.security.policy_engine import PolicyEngine
 from src.tools.mcp_servers.schemas import ErrorCode
-from langgraph.types import interrupt
 from src.resilience.circuit_breaker import CircuitBreaker
-from src.resilience.idempotency import build_idempotency_key, save_result, try_acquire
+from src.hitl.approval_gate import check_approval
+from src.resilience.tool_guard import acquire_execution
+from src.resilience.tool_excutor import execute_tool
 import os
 import json
 
@@ -18,8 +18,6 @@ llm = ChatOpenAI(
         openai_api_key=os.getenv("DEEPSEEK_API_KEY"),
         base_url=os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
         )
-
-_breakers: dict[str, CircuitBreaker] = {}
 
 async def call_model(state: AgentState, config: RunnableConfig) -> dict:
     """
@@ -104,7 +102,6 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
         query = t.get("args", {})
         tool = mcp_tools_by_name.get(tool_name)  
         decision = _policy_engine.get_decision(tool_name, role)
-        breaker = _get_breaker(tool_name=tool_name)
         
         if not tool_call_id:
             tool_messages.append(ToolMessage(
@@ -131,21 +128,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             continue
 
         if decision == "require_approval":
-                        
-            approval = interrupt({
-                "type" : "approval_required",
-                "tool_name": tool_name,
-                "tool_args": query,
-                "tool_call_id": tool_call_id,
-                "message": f"是否批准执行 {tool_name}？"
-            })
-
-            if isinstance(approval, dict):
-                is_approved = approval.get("decision") == "APPROVED"
-            else:
-                is_approved = approval == "APPROVED"
-
-            if not is_approved:
+            if not await check_approval(tool_name=tool_name, tool_call_id=tool_call_id, tool_args=query):
                 tool_messages.append(ToolMessage(
                     content=json.dumps({
                         "error":True,
@@ -169,124 +152,40 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
             ))
             continue
 
-        if not breaker.allow_request():
+        allowed, cached, idempotency_key = await acquire_execution(tool_name= tool_name, tool_args=query)
+        if not allowed and idempotency_key is None: # 断路器已跳闸
             tool_messages.append(ToolMessage(
-                content=json.dumps({
-                    "error": True,
-                    "code": "CIRCUIT_OPEN",
-                    "message": f"工具 {tool_name} 连续失败，断路器已跳闸，暂时不可用",
-                    "retryable": False
-                }, ensure_ascii=False),
-                tool_call_id=tool_call_id
-            ))
+                            content=json.dumps({
+                                "error": True,
+                                "code": "CIRCUIT_OPEN",
+                                "message": f"工具 {tool_name} 连续失败，断路器已跳闸，暂时不可用",
+                                "retryable": False
+                            }, ensure_ascii=False),
+                            tool_call_id=tool_call_id
+                        ))
             print(f'工具 {tool_name} 连续失败，断路器已跳闸，暂时不可用')
             continue
-
-        idempotency_key = build_idempotency_key(tool_name = tool_name, args = query)
-        acquired, cached = await try_acquire(idempotency_key=idempotency_key, tool_name=tool_name)
-        if not acquired:
-            if cached is not None:
-                # 已完成，直接返回缓存
-                tool_messages.append(ToolMessage(
-                    content=json.dumps(cached, ensure_ascii=False),
-                    tool_call_id=tool_call_id
-                ))
-                print(f"已完成，直接返回缓存->{json.dumps(cached, ensure_ascii=False)}")
-                continue
-            else:
-                # 前一次还在 PENDING 或 FAILED，拒绝重复执行
-                tool_messages.append(ToolMessage(
-                    content=json.dumps({
-                        "error": True,
-                        "code": "IDEMPOTENCY_IN_PROGRESS",
-                        "message": f"工具 {tool_name} 正在执行或之前失败，请勿重复调用",
-                        "retryable": False
-                    }, ensure_ascii=False),
-                    tool_call_id=tool_call_id
-                ))
-                print(f"工具 {tool_name} 正在执行或之前失败，请勿重复调用")
-                continue
-
-        try:
-            raw = await tool.ainvoke(query)
-            text = raw
-            if isinstance(raw, list) and raw and isinstance(raw[0], dict):
-                text = raw[0].get("text")
-
-            if not isinstance(text, str) or not text.strip():
-                tool_messages.append(ToolMessage(content=json.dumps(
-                    {
-                        "error": True, 
-                        "code": ErrorCode.EMPTY_RESULT, 
-                        "message": "工具返回为空", "retryable": False
-                    }, 
-                    ensure_ascii=False), tool_call_id=tool_call_id))
-                breaker.record_failure()
-                await save_result(idempotency_key=idempotency_key, result= {"error": '工具返回为空'}, status="FAILED")
-                continue
-
-            try:
-                obj = json.loads(text)
-            except json.JSONDecodeError:
-                print(f"[tools_node] {tool_name} 返回非 JSON 文本: {text[:200]}")
-                breaker.record_failure()
-                await save_result(idempotency_key=idempotency_key, result= {"error": f"[tools_node] {tool_name} 返回非 JSON 文本: {text[:200]}"}, status="FAILED")
-                tool_messages.append(ToolMessage(
-                content=json.dumps({
-                        "error": True,
-                        "code": ErrorCode.INVALID_JSON,
-                        "message": f"工具返回了非结构化文本: {text}",
-                        "retryable": False
-                    }, ensure_ascii=False),
-                    tool_call_id=tool_call_id
-                ))
-                continue
-
-            if isinstance(obj, dict) and obj.get("ok") is True:
-                breaker.record_success()
-                await save_result(idempotency_key=idempotency_key, result= obj.get("data"), status="COMPLETED")
-                tool_messages.append(ToolMessage(content=json.dumps(obj.get("data"),ensure_ascii=False), tool_call_id=tool_call_id))
-                continue
-
-            error = obj.get("error",{})
-            if error.get("retryable") is True:
-                err_msg = error.get("message", str(error))
-                err_code = error.get("code")
-                if err_code == ErrorCode.SERVICE_UNAVAILABLE.value:
-                    print(f"[DEBUG] 准备抛出异常，当前时间: {datetime.now()}")
-                    raise ConnectionError(f"工具 {tool_name} 服务不可用: {err_msg}")
-                else:
-                    print(f"[DEBUG] 准备抛出异常，当前时间: {datetime.now()}")
-                    raise TimeoutError(f"工具 {tool_name} 调用超时: {err_msg}")
-                        
-            tool_messages.append(ToolMessage(content=text, tool_call_id=tool_call_id))  
-
-        except TimeoutError as e:
-            breaker.record_failure()
-            await save_result(idempotency_key=idempotency_key, result= {"error": str(e)}, status="FAILED")
-            raise TimeoutError(f"工具 {tool_name}, 信息：{e}")
-        except ConnectionError as e:
-            breaker.record_failure()
-            await save_result(idempotency_key=idempotency_key, result= {"error": str(e)}, status="FAILED")
-            raise ConnectionError(f"工具 {tool_name}, 信息：{e}")
-        except Exception as e:
-            breaker.record_failure()
-            await save_result(idempotency_key=idempotency_key, result= {"error": str(e)}, status="FAILED")
-            # 其他所有异常（如 MCP TaskGroup 崩溃），内部消化，返回 ToolMessage
+        elif not allowed and cached is not None and idempotency_key is not None: # 已完成，直接返回缓存
+            tool_messages.append(ToolMessage(
+                content=json.dumps(cached, ensure_ascii=False),
+                tool_call_id=tool_call_id
+            ))
+            print(f"已完成，直接返回缓存->{json.dumps(cached, ensure_ascii=False)}")
+            continue
+        elif not allowed and cached is None and idempotency_key is not None: # 前一次还在 PENDING 或 FAILED，拒绝重复执行          
             tool_messages.append(ToolMessage(
                 content=json.dumps({
                     "error": True,
-                    "code": ErrorCode.EXECUTION_FAILED.value,
-                    "message": str(e),
+                    "code": "IDEMPOTENCY_IN_PROGRESS",
+                    "message": f"工具 {tool_name} 正在执行或之前失败，请勿重复调用",
                     "retryable": False
                 }, ensure_ascii=False),
                 tool_call_id=tool_call_id
             ))
+            print(f"工具 {tool_name} 正在执行或之前失败，请勿重复调用")
             continue
+
+        content =  await execute_tool(tool=tool, tool_name=tool_name, tool_args=query,idempotency_key=idempotency_key)
+        tool_messages.append(ToolMessage(content=content, tool_call_id=tool_call_id))
+        
     return {"messages": tool_messages}
-
-def _get_breaker(tool_name:str)-> CircuitBreaker:
-    if tool_name not in _breakers:
-        _breakers[tool_name] = CircuitBreaker()
-
-    return _breakers[tool_name]
