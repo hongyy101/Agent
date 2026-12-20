@@ -1,6 +1,6 @@
 # AgentState TypedDict 定义
 
-from typing import TypedDict, Annotated
+from typing import TypedDict, Annotated, NotRequired
 from langgraph.graph.message import add_messages
 
 
@@ -15,3 +15,4 @@ class AgentState(TypedDict):
 
     messages: Annotated[list, add_messages]
     step_count: int
+    pending_tool_calls: NotRequired[list[dict]]

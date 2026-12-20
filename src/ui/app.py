@@ -67,25 +67,38 @@ if st.session_state.polling_active and st.session_state.ticket_id:
             data = resp.json()
             status = data.get("status")
             
-            if status in ["APPROVED", "REJECTED", "TIMEOUT"]:
-                # 后台处理完了
-                st.session_state.polling_active = False
-                st.session_state.ticket_id = None
-                
-                if status == "APPROVED": 
+            if status in ["COMPLETED", "EXECUTION_FAILED", "APPROVED", "REJECTED", "TIMEOUT"]:
+                result = data.get("execution_result") or {}
+                next_ticket_id = result.get("next_ticket_id")
+
+                if status in ["COMPLETED", "APPROVED"]:
                     icon = "✅" 
+                    reply = result.get("reply", "")
                     msg = "管理员已批准并执行完毕。"
+                    if reply:
+                        msg = f"{msg}\n\n{reply}"
+                elif status == "EXECUTION_FAILED":
+                    icon = "❌"
+                    error = data.get("execution_result") or {}
+                    error_message = error.get("message", "工具执行失败")
+                    msg = f"管理员已批准，但工具执行失败：{error_message}"
                 elif status == "REJECTED":
                     icon = "🚫"
                     msg = "管理员已拒绝该操作。"
                 elif status == "TIMEOUT":
-                     icon = "⏳"
-                     msg = "管理员长时间未处理，该操作已超时自动熔断，图状态已强制结束。"
-                   
-                st.session_state.messages.append({
-                    "role": "assistant", 
-                    "content": f"{icon} 审批流程结束：{msg}"
-                })
+                    icon = "⏳"
+                    msg = "管理员长时间未处理，当前操作已超时自动拒绝。"
+
+                if next_ticket_id:
+                    content = f"{icon} 当前审批结果：{msg}\n\n还有下一项操作，继续等待管理员审批..."
+                    st.session_state.ticket_id = next_ticket_id
+                    st.session_state.polling_active = True
+                else:
+                    content = f"{icon} 审批流程结束：{msg}"
+                    st.session_state.ticket_id = None
+                    st.session_state.polling_active = False
+
+                st.session_state.messages.append({"role": "assistant", "content": content})
                 st.rerun()
     except Exception as e:
         print(f"{e}")
@@ -120,11 +133,28 @@ if st.session_state.pending_approval:
                         data = resp.json()
                         if data.get("status") == "interrupted":
                             st.session_state.pending_approval = data.get("interrupt_info")
-                            st.session_state.messages.append({"role": "assistant", "content": "✅ 已批准当前操作。还有一个操作待审批..."})
+                            st.session_state.ticket_id = data.get("ticket_id")
+                            if data.get("execution_status") == "failed":
+                                error = data.get("error") or {}
+                                error_message = error.get("message", "工具执行失败")
+                                content = f"❌ 已批准当前操作，但工具执行失败：{error_message}\n\n还有一个操作待审批..."
+                            else:
+                                content = "✅ 已批准当前操作。还有一个操作待审批..."
+                            st.session_state.messages.append({"role": "assistant", "content": content})
+                        elif data.get("status") == "execution_failed":
+                            error = data.get("error") or {}
+                            error_message = error.get("message", "工具执行失败")
+                            st.session_state.messages.append({
+                                "role": "assistant",
+                                "content": f"❌ 已批准，但工具执行失败：{error_message}",
+                            })
+                            st.session_state.pending_approval = None
+                            st.session_state.ticket_id = None
                         else:
                             reply = data.get("reply", "")
                             st.session_state.messages.append({"role": "assistant", "content": f"✅ 已批准执行。\n\n{reply}"})
                             st.session_state.pending_approval = None
+                            st.session_state.ticket_id = None
                         
                         st.rerun()
                 except Exception as e:
@@ -147,11 +177,13 @@ if st.session_state.pending_approval:
                         data = resp.json()
                         if data.get("status") == "interrupted":
                             st.session_state.pending_approval = data.get("interrupt_info")
+                            st.session_state.ticket_id = data.get("ticket_id")
                             st.session_state.messages.append({"role": "assistant", "content": "🚫 已拒绝当前操作。还有一个操作待审批..."})
                         else:
                             reply = data.get("reply", "")
                             st.session_state.messages.append({"role": "assistant", "content": f"🚫 已拒绝执行。\n\n{reply}"})
                             st.session_state.pending_approval = None
+                            st.session_state.ticket_id = None
                         
                         st.rerun()
                 except Exception as e:

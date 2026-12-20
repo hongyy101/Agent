@@ -2,6 +2,18 @@ from pydantic import BaseModel, Field,ConfigDict
 from typing import Optional, Literal
 from datetime import datetime
 
+TicketStatus = Literal[
+    "PENDING",
+    "APPROVED",
+    "EXECUTING",
+    "REJECTING",
+    "TIMEOUT_PENDING",
+    "COMPLETED",
+    "EXECUTION_FAILED",
+    "REJECTED",
+    "TIMEOUT",
+]
+
 class ApprovalTicketRequest(BaseModel):
     thread_id:str = Field(description="thread_id")
     decision:Literal["APPROVED","REJECTED"] = Field(default="REJECTED", description="decision")
@@ -29,9 +41,10 @@ class ApprovalTicketCreate(BaseModel):
     tool_call_id:str =  Field(description="tool_call_id")
     tool_args:str = Field(description="tool_args")
     requester:str = Field(description="requester")
-    status:Literal["PENDING","APPROVED","REJECTED","TIMEOUT"] = Field(default="PENDING", description="status")
+    status:TicketStatus = Field(default="PENDING", description="status")
     expires_at:datetime = Field(description="expires_at")
     timeout_reason:Optional[str] = Field(default= None, description="timeout_reason")
+    execution_result:Optional[dict] = Field(default=None, description="execution_result")
 
 class ApprovalTicketResponse(ApprovalTicketCreate):
     id:int = Field(description="id")

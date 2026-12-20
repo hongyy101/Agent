@@ -5,6 +5,25 @@ import json
 
 from src.hitl.schemas import AgentAuditLogCreate, AgentAuditLogResponse, ApprovalTicketCreate, ApprovalTicketResponse
 
+
+def _ticket_from_row(row) -> ApprovalTicketResponse:
+    tool_args = row[4] if isinstance(row[4], str) else json.dumps(row[4], ensure_ascii=False)
+    return ApprovalTicketResponse(
+        id=row[0],
+        thread_id=row[1],
+        tool_name=row[2],
+        tool_call_id=row[3],
+        tool_args=tool_args,
+        requester=row[5],
+        status=row[6],
+        created_at=row[7],
+        updated_at=row[8],
+        expires_at=row[9],
+        timeout_reason=row[10],
+        execution_result=row[11]
+    )
+
+
 class AgentAuditLogRespository:
     def __init__(self):
         self.dsn = os.getenv("POSTGRES_DSN")
@@ -83,19 +102,7 @@ class ApprovalTicketRepository:
                     '''
                 )
                 rows = cur.fetchall()
-                return [ApprovalTicketResponse(
-                    id = t[0],
-                    thread_id = t[1],
-                    tool_name = t[2],
-                    tool_call_id = t[3],
-                    tool_args = json.dumps(t[4],ensure_ascii = False),
-                    requester = t[5],
-                    status = t[6],
-                    created_at = t[7],
-                    updated_at = t[8],
-                    expires_at = t[9],
-                    timeout_reason = t[10]
-                ) for t in rows]
+                return [_ticket_from_row(t) for t in rows]
 
     async def get_expired_tickets(self)->list[ApprovalTicketResponse]:
         with psycopg.connect(self.dsn) as conn:
@@ -107,19 +114,7 @@ class ApprovalTicketRepository:
                     '''
                 )
                 rows = cur.fetchall()
-                return [ApprovalTicketResponse(
-                    id = t[0],
-                    thread_id = t[1],
-                    tool_name = t[2],
-                    tool_call_id = t[3],
-                    tool_args = json.dumps(t[4],ensure_ascii = False),
-                    requester = t[5],
-                    status = t[6],
-                    created_at = t[7],
-                    updated_at = t[8],
-                    expires_at = t[9],
-                    timeout_reason = t[10]
-                ) for t in rows]
+                return [_ticket_from_row(t) for t in rows]
 
     async def get_ticket_by_id(self, ticket_id: int)-> ApprovalTicketResponse:
         with psycopg.connect(self.dsn) as conn:
@@ -130,29 +125,31 @@ class ApprovalTicketRepository:
                 (ticket_id,)
                 )
                 result = cur.fetchone()
-                return ApprovalTicketResponse(id = result[0],
-                                    thread_id = result[1],
-                                    tool_name = result[2],
-                                    tool_call_id = result[3],
-                                    tool_args = json.dumps(result[4],ensure_ascii = False),
-                                    requester = result[5],
-                                    status = result[6],
-                                    created_at = result[7],
-                                    updated_at = result[8],
-                                    expires_at = result[9],
-                                    timeout_reason = result[10])
+                return _ticket_from_row(result) if result else None
 
-    async def update_ticket(self, ticket_id:int, status:str) -> bool:
-         with psycopg.connect(self.dsn) as conn:
+    async def update_ticket(
+        self,
+        ticket_id: int,
+        status: str,
+        execution_result: dict | None = None,
+        expected_status: str = "PENDING",
+    ) -> bool:
+        with psycopg.connect(self.dsn) as conn:
             with conn.cursor() as cur:
                 cur.execute('''
                     update approval_tickets 
                     set status = %s, 
+                        execution_result = %s,
                         updated_at = now() 
-                    where id = %s and status = 'PENDING'
+                    where id = %s and status = %s
                     returning id
                 ''',
-                (status, ticket_id))
+                (
+                    status,
+                    json.dumps(execution_result, ensure_ascii=False) if execution_result is not None else None,
+                    ticket_id,
+                    expected_status,
+                ))
                 row = cur.fetchone()
                 conn.commit()
                 return row is not None
@@ -162,7 +159,7 @@ class ApprovalTicketRepository:
                 with conn.cursor() as cur:
                     cur.execute('''
                         update approval_tickets 
-                        set status = 'TIMEOUT', 
+                        set status = 'TIMEOUT_PENDING',
                             timeout_reason = 'TIMEOUT', 
                             updated_at = now() 
                         where id = %s and status = 'PENDING'

@@ -40,7 +40,8 @@ async def get_ticket_status(ticket_id:int)-> dict:
     return {
             "ticket_id": ticket.id,
             "thread_id": ticket.thread_id,
-            "status": ticket.status
+            "status": ticket.status,
+            "execution_result": ticket.execution_result,
         }
   
 

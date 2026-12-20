@@ -17,6 +17,16 @@ st_autorefresh(interval=5000, key="admin_refresh")
 st.subheader("📬 待处理工单")
 headers = {"Authorization": f"Bearer {clean_token}"}
 
+approval_notice = st.session_state.pop("approval_notice", None)
+if approval_notice:
+    notice_type, notice_message = approval_notice
+    if notice_type == "error":
+        st.error(notice_message)
+    elif notice_type == "warning":
+        st.warning(notice_message)
+    else:
+        st.success(notice_message)
+
 try:
     resp = httpx.get(f"{api_url}/tickets/pending", headers=headers)
     if resp.status_code == 200:
@@ -34,7 +44,26 @@ try:
                     if st.button("✅ 批准", key=f"approve_{t['id']}", use_container_width=True, type="primary"):
                         res = httpx.post(f"{api_url}/tickets/{t['id']}/approve", json={"thread_id": t['thread_id'], "decision": "APPROVED"}, headers=headers)
                         if res.status_code == 200:
-                            st.success("已批准并恢复 Agent 执行！")
+                            data = res.json()
+                            if data.get("status") == "execution_failed":
+                                error = data.get("error") or {}
+                                message = error.get("message", "工具执行失败")
+                                st.session_state.approval_notice = (
+                                    "error",
+                                    f"工单 #{t['id']} 已批准，但工具执行失败：{message}",
+                                )
+                            elif data.get("execution_status") == "failed":
+                                error = data.get("error") or {}
+                                message = error.get("message", "工具执行失败")
+                                st.session_state.approval_notice = (
+                                    "error",
+                                    f"工单 #{t['id']} 已批准，但工具执行失败：{message}；另有新工单待审批。",
+                                )
+                            else:
+                                st.session_state.approval_notice = (
+                                    "success",
+                                    f"工单 #{t['id']} 已批准并执行完成。",
+                                )
                             st.rerun()
                         else:
                             st.error(f"操作失败: {res.text}")
@@ -42,7 +71,10 @@ try:
                     if st.button("❌ 拒绝", key=f"reject_{t['id']}", use_container_width=True):
                         res = httpx.post(f"{api_url}/tickets/{t['id']}/approve", json={"thread_id": t['thread_id'], "decision": "REJECTED"}, headers=headers)
                         if res.status_code == 200:
-                            st.warning("已拒绝该操作。")
+                            st.session_state.approval_notice = (
+                                "warning",
+                                f"工单 #{t['id']} 已拒绝，操作未执行。",
+                            )
                             st.rerun()
                         else:
                             st.error(f"操作失败: {res.text}")

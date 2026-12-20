@@ -1,7 +1,7 @@
 # StateGraph 组装、条件边
 
 from langgraph.graph import StateGraph, START, END
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.types import RetryPolicy
 from .state import AgentState
 from .nodes import call_model, router, tools_node
@@ -11,12 +11,18 @@ import json
 def handle_tool_error(state: AgentState)-> dict:
     """当工具重试彻底失败后，生成一个兜底的 ToolMessage，让模型能优雅收尾"""
     print("[error_handler] 工具重试彻底失败，执行兜底逻辑")
-    last_message = state["messages"][-1]
-    tool_messages = []
-    
-    # 为每一个工具调用生成一个失败的 ToolMessage
-    for t in last_message.tool_calls:
-        tool_messages.append(
+    tool_calls = state.get("pending_tool_calls") or []
+    if not tool_calls:
+        last_message = state["messages"][-1]
+        if isinstance(last_message, AIMessage):
+            tool_calls = list(last_message.tool_calls)
+
+    if not tool_calls:
+        return {"messages": [], "pending_tool_calls": []}
+
+    current = tool_calls[0]
+    return {
+        "messages": [
             ToolMessage(
                 content=json.dumps({
                     "error": True,
@@ -24,10 +30,16 @@ def handle_tool_error(state: AgentState)-> dict:
                     "message": "服务重试次数已达上限，暂时无法获取数据，请稍后再试。",
                     "retryable": False
                 }, ensure_ascii=False),
-                tool_call_id=t.get("id")
+                tool_call_id=current.get("id"),
+                status="error"
             )
-        )
-    return {"messages": tool_messages}
+        ],
+        "pending_tool_calls": tool_calls[1:],
+    }
+
+
+def route_after_tools(state: AgentState) -> str:
+    return "tools_node" if state.get("pending_tool_calls") else "call_model"
 
 def build_react_graph(checkpointer=None) -> StateGraph:
     builder = StateGraph(AgentState)
@@ -51,5 +63,12 @@ def build_react_graph(checkpointer=None) -> StateGraph:
             "end": END
         }
     )   
-    builder.add_edge("tools_node", "call_model")
+    builder.add_conditional_edges(
+        "tools_node",
+        route_after_tools,
+        {
+            "tools_node": "tools_node",
+            "call_model": "call_model",
+        },
+    )
     return builder.compile(checkpointer=checkpointer)
