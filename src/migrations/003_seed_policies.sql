@@ -10,5 +10,7 @@ INSERT INTO tool_policy (tool_name, role, decision) VALUES
 ('delete_user', 'user', 'require_approval'),
 ('delete_user', 'admin', 'require_approval'),
 ('search_docs', 'user', 'allow'),
-('search_docs', 'guest', 'deny')
+('search_docs', 'guest', 'deny'),
+('get_order', 'user', 'allow'),
+('get_order', 'guest', 'deny')
 ON CONFLICT (tool_name, role) DO NOTHING;

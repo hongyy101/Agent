@@ -5,10 +5,10 @@ from langchain_core.messages import AIMessage, ToolMessage, SystemMessage
 from .state import AgentState
 from src.security.policy_engine import PolicyEngine
 from src.tools.mcp_servers.schemas import ErrorCode
-from src.resilience.circuit_breaker import CircuitBreaker
 from src.hitl.approval_gate import check_approval
 from src.resilience.tool_guard import acquire_execution
 from src.resilience.tool_excutor import execute_tool
+from src.validation.retry_feedback import build_retry_feedback
 import os
 import json
 
@@ -16,8 +16,9 @@ llm = ChatOpenAI(
         model="deepseek-flash",
         temperature=0,
         openai_api_key=os.getenv("DEEPSEEK_API_KEY"),
-        base_url=os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
-        )
+        base_url=os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com"),
+        extra_body={"thinking": {"type": "disabled"}}
+    )
 
 async def call_model(state: AgentState, config: RunnableConfig) -> dict:
     """
@@ -48,6 +49,11 @@ async def call_model(state: AgentState, config: RunnableConfig) -> dict:
     print(f"[call_model] role={role}, 允许使用的工具: {[t.name for t in allowed_tools]}")
 
     messages = [SystemMessage(content=system_prompt)] + state["messages"]
+
+    feedback = state.get("validation_feedback")
+    if feedback:
+        sysMessage = build_retry_feedback(feedback)
+        messages.append(sysMessage)
 
     llm_with_tools  = llm.bind_tools(allowed_tools) if mcp_tools else llm
     response = await llm_with_tools.ainvoke(messages)
@@ -159,7 +165,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
         return result(ToolMessage(
             content=json.dumps({
                 "error": True,
-                "code": ErrorCode.UNKNOWN_TOOL,
+                "code": ErrorCode.UNKNOWN_TOOL.value,
                 "message": f"未知工具: {tool_name}",
                 "retryable": False,
             }, ensure_ascii=False),

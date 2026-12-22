@@ -5,6 +5,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.types import RetryPolicy
 from .state import AgentState
 from .nodes import call_model, router, tools_node
+from src.agent.validate_node import validate_node
 from src.tools.mcp_servers.schemas import ErrorCode
 import json
 
@@ -26,7 +27,7 @@ def handle_tool_error(state: AgentState)-> dict:
             ToolMessage(
                 content=json.dumps({
                     "error": True,
-                    "code": ErrorCode.RETRY_EXHAUSTED,
+                    "code": ErrorCode.RETRY_EXHAUSTED.value,
                     "message": "服务重试次数已达上限，暂时无法获取数据，请稍后再试。",
                     "retryable": False
                 }, ensure_ascii=False),
@@ -41,9 +42,16 @@ def handle_tool_error(state: AgentState)-> dict:
 def route_after_tools(state: AgentState) -> str:
     return "tools_node" if state.get("pending_tool_calls") else "call_model"
 
+def route_validatie(state: AgentState) -> str:
+    if state.get("validation_feedback") and state.get("validation_retry_count", 0) < 3:
+        return "retry" 
+    
+    return "end"
+
 def build_react_graph(checkpointer=None) -> StateGraph:
     builder = StateGraph(AgentState)
     builder.add_node("call_model", call_model)
+    builder.add_node("validate_node", validate_node)
     builder.add_node("tools_node", 
                     tools_node, 
                     retry_policy = RetryPolicy(
@@ -60,7 +68,15 @@ def build_react_graph(checkpointer=None) -> StateGraph:
         router,
         {
             "tools": "tools_node",
-            "end": END
+            "end": "validate_node"
+        }
+    )
+    builder.add_conditional_edges(
+        "validate_node",
+        route_validatie,
+        {
+            "retry" : "call_model",
+            "end" : END
         }
     )   
     builder.add_conditional_edges(

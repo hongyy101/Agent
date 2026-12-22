@@ -36,7 +36,7 @@ async def search_docs(input:SearchInput)-> str:
             {
                 "ok":False,
                 "error":{
-                    "code": ErrorCode.VECTOR_STORE_UNAVAILABLE,
+                    "code": ErrorCode.VECTOR_STORE_UNAVAILABLE.value,
                     "message": f"向量库连接失败: {str(e)}",
                     "retryable": False
                 }
@@ -57,7 +57,7 @@ async def search_docs(input:SearchInput)-> str:
         return json.dumps({
             "ok":False,
             "error":{
-                "code":ErrorCode.SEARCH_FAILED,
+                "code":ErrorCode.SEARCH_FAILED.value,
                 "message":f"检索执行失败: {str(e)}",
                 "retryable":True
             }

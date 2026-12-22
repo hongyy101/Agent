@@ -19,6 +19,10 @@ SERVER_CONFIGS = {
     "knowledge": {
             "url": "http://127.0.0.1:8003/mcp",
             "transport": "streamable_http",
+    },
+    "order": {
+                "url": "http://127.0.0.1:8004/mcp",
+                "transport": "streamable_http",
     }
 }
 

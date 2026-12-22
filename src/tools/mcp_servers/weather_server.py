@@ -56,17 +56,17 @@ def fake_weather_http(params:WeatherInput) -> str:
     '''只有通过http外部API查询指定城市的实时天气。当用户询问任何城市或地区的天气、温度、下雨、晴天等气象信息时使用。参数 city 是城市名，如'北京'、'上海'。'''
 
     if params.city == "故障市":
-        return _error(ErrorCode.SERVICE_UNAVAILABLE, "当前市的服务故障，请稍候再试！",True)
+        return _error(ErrorCode.SERVICE_UNAVAILABLE.value, "当前市的服务故障，请稍候再试！",True)
 
     if params.city == "超时市":
-        return _error(ErrorCode.TIME_OUT, "连接天气服务超时，请稍候再试！",True)
+        return _error(ErrorCode.TIME_OUT.value, "连接天气服务超时，请稍候再试！",True)
     
     try:
         raw = _call_weather_api(params.city)
         result = WeatherOutput(**raw)
         return _ok(result.model_dump())
     except ValidationError as e:
-        return _error(ErrorCode.EXECUTION_FAILED, f"上游天气接口返回的数据格式异常:: {e}", False)
+        return _error(ErrorCode.EXECUTION_FAILED.value, f"上游天气接口返回的数据格式异常:: {e}", False)
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")
