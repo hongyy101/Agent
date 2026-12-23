@@ -9,6 +9,7 @@ from src.hitl.approval_gate import check_approval
 from src.resilience.tool_guard import acquire_execution
 from src.resilience.tool_excutor import execute_tool
 from src.validation.retry_feedback import build_retry_feedback
+from src.observability.langfuse_client import get_langfuse_handler
 import os
 import json
 
@@ -56,7 +57,11 @@ async def call_model(state: AgentState, config: RunnableConfig) -> dict:
         messages.append(sysMessage)
 
     llm_with_tools  = llm.bind_tools(allowed_tools) if mcp_tools else llm
-    response = await llm_with_tools.ainvoke(messages)
+    response = await llm_with_tools.ainvoke(
+        messages,
+        config={
+            "callbacks":[get_langfuse_handler()]
+        })
 
     return {"messages": [response]}
 

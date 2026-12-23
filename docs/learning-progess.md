@@ -9,8 +9,8 @@
 |------|------|------|---------|
 | 第 1 月 | LangGraph 运行时底座 + Postgres 持久化 | ✅ 已完成 | 4/4 |
 | 第 2 月 | MCP 工具层 + 确定性执行边界 | ✅ 已完成 | 4/4 |
-| 第 3 月 | HITL + 容错控制 + 防幻觉 | 🔄 进行中 | 2/4 |
-| 第 4 月 | 可观测性 + 审计 + 求职作品打磨 | ⬜ 未开始 | 0/4 |
+| 第 3 月 | HITL + 容错控制 + 防幻觉 | ✅ 进行中 | 4/4 |
+| 第 4 月 | 可观测性 + 审计 + 求职作品打磨 | 🔄 未开始 | 0/4 |
 
 状态图例：⬜ 未开始 / 🔄 进行中 / ✅ 已完成 / ⚠️ 有阻塞
 
@@ -61,14 +61,14 @@
 |------|---------|------|---------|---------|------|
 | 第9周 | LangGraph interrupt() + Postgres 审批状态 | ✅ | 敏感工具触发中断；审批记录写 Postgres；Command(resume) 恢复 | | interrupt() 挂起 + Command(resume) 恢复 + 多工具并发审批跑通 |
 | 第10周 | 自写 FastAPI 审批页面（带外通道） | ✅ | 极简 HTML 列出待审批调用；批准/拒绝/改参；Agent 无法伪造确认 | |工单中心（approval_tickets）+ 管理员审批台（admin_app.py）+ 超时自动熔断 Worker（SCAN_TIME）+ src/hitl 分层重构|
-| 第11周 | 超时 + 断路器 + 幂等 | ⬜ | asyncio.wait_for 超时；三态断路器按依赖隔离；写操作稳定幂等键 | | |
-| 第12周 | 字段级验证器（防幻觉） | ⬜ | 回复中订单号/状态/金额与 Tool 原始 JSON 一致；不一致拒绝并带反馈重试 | | |
+| 第11周 | 超时 + 断路器 + 幂等 | ✅ | asyncio.wait_for 超时；三态断路器按依赖隔离；写操作稳定幂等键 | | |
+| 第12周 | 字段级验证器（防幻觉） | ✅ | 回复中订单号/状态/金额与 Tool 原始 JSON 一致；不一致拒绝并带反馈重试 | | |
 
 ### 第 3 月关键概念自查
 - [✅] 能解释为什么 HITL 审批必须走 Agent 无法伪造的带外通道
 - [✅] 能画出断路器三态（closed/open/half-open）转换图
-- [ ] 能说清哪些操作需要幂等键、哪些不需要
-- [ ] 能解释字段级验证器与 Prompt 约束的区别
+- [✅] 能说清哪些操作需要幂等键、哪些不需要
+- [✅] 能解释字段级验证器与 Prompt 约束的区别
 
 ## 第 4 月：可观测性、审计与求职作品打磨
 
@@ -76,7 +76,7 @@
 
 | 周次 | 核心任务 | 状态 | 验收标准 | 完成日期 | 备注 |
 |------|---------|------|---------|---------|------|
-| 第13周 | Langfuse 自托管集成 | ⬜ | 部署 Langfuse；trace 记录 LLM/工具耗时与 token；trace 图入 README | | |
+| 第13周 | Langfuse 自托管集成 | 🔄 | 部署 Langfuse；trace 记录 LLM/工具耗时与 token；trace 图入 README | | |
 | 第14周 | Postgres 审计日志表 | ⬜ | agent_audit_log 表（thread_id/tool/decision/operator/timestamp/latency）；与 Checkpointer 表分离 | | |
 | 第15周 | README + 架构图 + 演示视频 | ⬜ | 架构图标注 Postgres 三角色；2 分钟演示：查询→审批→执行 | | |
 | 第16周 | 面试叙事打磨 + 预设追问 | ⬜ | 3 分钟项目讲述；5 个预设追问的答案 | | |
@@ -105,10 +105,12 @@
 | 2026-12-14 | 超时 Worker 中 os.getenv("SCAN_TIME") 返回字符串导致 asyncio.sleep 报错 | 转成 int 并设默认值 | ✅ |
 | 2026-12-15 | 并发审批时两个请求同时 resume 图 | 用 UPDATE ... WHERE status='PENDING' RETURNING id 乐观锁，先抢锁再恢复图，失败返回 409 | ✅ |
 | 2026-12-15 | 超时 Worker 传 decision="TIMEOUT" 被 Literal 拒绝 | 统一 decision 为 APPROVED/REJECTED，超时语义用 timeout_reason 表达 | ✅ |
+| 2026-12-22 | DeepSeek reasoning_content 400 | 关闭思考模式 extra_body={"thinking": {"type": "disabled"}} | ✅ |
+| 2026-12-23 | Docker 拉 docker.langfuse.com 超时 | docker.1panel.live 镜像源 | ✅ |
 
 ## 阶段性里程碑
 
 - [✅] **M1（第 4 周末）**：手写 StateGraph + Postgres Checkpointer 跑通，进程中断可恢复
 - [✅] **M2（第 8 周末）**：MCP 工具层 + 权限中间件跑通，拒绝路径可演示
-- [ ] **M3（第 12 周末）**：HITL + 断路器 + 验证器跑通，敏感操作全流程可演示
+- [✅] **M3（第 12 周末）**：HITL + 断路器 + 验证器跑通，敏感操作全流程可演示
 - [ ] **M4（第 16 周末）**：Langfuse trace + 审计表 + 演示视频 + 面试叙事就绪

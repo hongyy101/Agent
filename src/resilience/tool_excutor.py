@@ -4,7 +4,7 @@ from src.tools.mcp_servers.schemas import ErrorCode
 from src.resilience.tool_guard import get_breaker
 from src.resilience.idempotency import save_result
 from datetime import datetime
-
+from src.observability.langfuse_client import get_langfuse_handler
 
 @dataclass(frozen=True)
 class ToolExecutionResult:
@@ -41,7 +41,11 @@ async def execute_tool(tool,
             await save_result(idempotency_key, result, status)
 
     try:
-        raw = await tool.ainvoke(tool_args)
+        raw = await tool.ainvoke(
+            tool_args,
+            config={
+                "callbacks": [get_langfuse_handler()]
+            })
         text = raw
         if isinstance(raw, list) and raw and isinstance(raw[0], dict):
             text = raw[0].get("text")
