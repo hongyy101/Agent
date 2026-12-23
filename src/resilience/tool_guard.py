@@ -1,5 +1,6 @@
 from src.resilience.circuit_breaker import CircuitBreaker
 from src.resilience.idempotency import build_idempotency_key,try_acquire
+from src.observability.langfuse_client import observe_span
 
 _breakers: dict[str, CircuitBreaker] = {}
 
@@ -28,28 +29,34 @@ async def acquire_execution(tool_name: str, tool_args: dict) -> tuple[bool, dict
     - 幂等进行中/失败：False, None, key
     - 抢到执行权：True, None, key
     """
+    with observe_span(name="acquire_execution", input=tool_args, metadata={"tool_name": tool_name, "args": tool_args}) as span:
 
-    # 断路器跳闸
-    breaker = get_breaker(tool_name)
-    if not breaker.allow_request():
-        print("断路器跳闸：False, None, None")
-        return False, None, None
+        # 断路器跳闸
+        breaker = get_breaker(tool_name)
+        if not breaker.allow_request():
+            print("断路器跳闸：False, None, None")
+            span.update(output= {"result": "circuit_open"})
+            return False, None, None
 
-    # 只读工具
-    if tool_name in READ_ONLY_TOOLS:
-        print("只读工具，不走幂等：True, None, None")
-        return True, None, None
+        # 只读工具
+        if tool_name in READ_ONLY_TOOLS:
+            print("只读工具，不走幂等：True, None, None")
+            span.update(output= {"result": "read_only_skip_idempotency"})
+            return True, None, None
 
-    key = build_idempotency_key(tool_name=tool_name, args=tool_args)
-    acquired, cached = await try_acquire(key,tool_name)
+        key = build_idempotency_key(tool_name=tool_name, args=tool_args)
+        acquired, cached = await try_acquire(key,tool_name)
 
-    if acquired:
-        print("幂等抢锁成功，允许执行")
-        return True, None, key
+        if acquired:
+            print("幂等抢锁成功，允许执行")
+            span.update(output= {"result": "idempotency_acquired"})
+            return True, None, key
 
-    if cached is not None:
-        print("幂等已完成，从缓存中直接返回")
-        return False, cached, key
+        if cached is not None:
+            print("幂等已完成，从缓存中直接返回")
+            span.update(output= {"result": "idempotency_cache_hit"})
+            return False, cached, key
 
-    print("幂等进行中或失败，拒绝重复执行")
-    return False, None, key
+        print("幂等进行中或失败，拒绝重复执行")
+        span.update(output= {"result": "idempotency_in_progress"})
+        return False, None, key

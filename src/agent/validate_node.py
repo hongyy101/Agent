@@ -2,6 +2,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from src.agent.state import AgentState
 from src.validation.field_validator import Validators
 import json
+from src.observability.langfuse_client import observe_span
 
 async def validate_node(state: AgentState) -> dict:
     """检查模型最终回复中的关键字段是否与最近 ToolMessage 一致。"""
@@ -59,16 +60,19 @@ async def validate_node(state: AgentState) -> dict:
     if not isinstance(tool_data, dict):
         return {"validation_feedback": None, "validation_retry_count": 0}
 
-    validator = Validators.tool_validator_map[tool_name]
-    feedback = validator.validate(reply, tool_data)
-
-    if feedback:
-        count = state.get("validation_retry_count", 0) + 1
-        return {
-            "validation_feedback": feedback,
-            "validation_retry_count": count,
-        }
-
-    return {"validation_feedback": None, "validation_retry_count": 0}
+    with observe_span(name="validate_node",input={"tool_name": tool_name, "reply": reply, "tool_data": tool_data}, metadata= {"tool_name": tool_name}) as span:
+        validator = Validators.tool_validator_map[tool_name]
+        feedback = validator.validate(reply, tool_data)
+    
+        if feedback:
+            count = state.get("validation_retry_count", 0) + 1
+            span.update(output={"feedback": feedback, "retry_count": count})
+            return {
+                "validation_feedback": feedback,
+                "validation_retry_count": count,
+            }
+        
+        span.update(output={"result": "passed"})
+        return {"validation_feedback": None, "validation_retry_count": 0}
 
     
