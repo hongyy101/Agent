@@ -57,13 +57,14 @@ async def call_model(state: AgentState, config: RunnableConfig) -> dict:
         messages.append(sysMessage)
 
     llm_with_tools  = llm.bind_tools(allowed_tools) if mcp_tools else llm
+    langfuse_handler = get_langfuse_handler()
     response = await llm_with_tools.ainvoke(
         messages,
         config={
-            "callbacks":[get_langfuse_handler()]
+            "callbacks": [langfuse_handler]
         })
 
-    return {"messages": [response]}
+    return {"messages": [response], "last_trace_id": langfuse_handler.last_trace_id}
 
 def router(state: AgentState) -> str:
     """

@@ -10,7 +10,7 @@
 | 第 1 月 | LangGraph 运行时底座 + Postgres 持久化 | ✅ 已完成 | 4/4 |
 | 第 2 月 | MCP 工具层 + 确定性执行边界 | ✅ 已完成 | 4/4 |
 | 第 3 月 | HITL + 容错控制 + 防幻觉 | ✅ 进行中 | 4/4 |
-| 第 4 月 | 可观测性 + 审计 + 求职作品打磨 | 🔄 未开始 | 0/4 |
+| 第 4 月 | 可观测性 + 审计 + 求职作品打磨 | 🔄 未开始 | 1/4 |
 
 状态图例：⬜ 未开始 / 🔄 进行中 / ✅ 已完成 / ⚠️ 有阻塞
 
@@ -76,8 +76,8 @@
 
 | 周次 | 核心任务 | 状态 | 验收标准 | 完成日期 | 备注 |
 |------|---------|------|---------|---------|------|
-| 第13周 | Langfuse 自托管集成 | 🔄 | 部署 Langfuse；trace 记录 LLM/工具耗时与 token；trace 图入 README | | |
-| 第14周 | Postgres 审计日志表 | ⬜ | agent_audit_log 表（thread_id/tool/decision/operator/timestamp/latency）；与 Checkpointer 表分离 | | |
+| 第13周 | Langfuse 自托管集成 | ✅ | 部署 Langfuse；trace 记录 LLM/工具耗时与 token；trace 图入 README | | |
+| 第14周 | Postgres 审计日志表 | 🔄 | agent_audit_log 表（thread_id/tool/decision/operator/timestamp/latency）；与 Checkpointer 表分离 | | |
 | 第15周 | README + 架构图 + 演示视频 | ⬜ | 架构图标注 Postgres 三角色；2 分钟演示：查询→审批→执行 | | |
 | 第16周 | 面试叙事打磨 + 预设追问 | ⬜ | 3 分钟项目讲述；5 个预设追问的答案 | | |
 

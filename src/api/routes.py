@@ -70,12 +70,14 @@ async def chat(request: Request, chatRequest: ChatRequest, user: CurrentUser = D
         except Exception as e:
             print(f"[approval ticket] 工单生成失败: {e}")
 
+        trace_id = result.get("last_trace_id") or interrupt_info.get("last_trace_id")
         return {
             "thread_id": thread_id,
             "ticket_id":ticket_id,
             "status": "interrupted",
             "interrupt_info": interrupt_info,
-            "role": user.role,  # 👈 关键：必须带上角色，前端才能判断是环内还是带外
+            "role": user.role,
+            "trace_id": trace_id,
             "message": "操作已挂起"
         }
 
@@ -84,7 +86,8 @@ async def chat(request: Request, chatRequest: ChatRequest, user: CurrentUser = D
         "thread_id": thread_id,
         "status": "completed",
         "role": user.role,
-        "reply": result["messages"][-1].content
+        "reply": result["messages"][-1].content,
+        "trace_id": result.get("last_trace_id")
     }
 
 @router.post("/chat_stream")

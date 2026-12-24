@@ -3,7 +3,6 @@
 from typing import TypedDict, Annotated, NotRequired
 from langgraph.graph.message import add_messages
 
-
 class AgentState(TypedDict):
     """
     AgentState 是一个 TypedDict，用于表示代理的状态信息。
@@ -21,3 +20,4 @@ class AgentState(TypedDict):
     pending_tool_calls: NotRequired[list[dict]]
     validation_feedback: str | None
     validation_retry_count: int
+    last_trace_id: str | None
