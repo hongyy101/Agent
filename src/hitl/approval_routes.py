@@ -19,6 +19,19 @@ async def approval(request: Request,
         ticket_id=approvalRequest.ticket_id,
         thread_id=approvalRequest.thread_id)
 
+@approval_router.post("/tickets/{ticket_id}/approve")
+async def approve_ticket(ticket_id:int, 
+                        body: ApprovalTicketRequest, 
+                        request: Request, 
+                        user:CurrentUser = Depends(get_current_user_info)):
+
+    await process_approval_core(
+        request=request,
+        decision=body.decision,
+        thread_id=body.thread_id,
+        user=user,
+        ticket_id=ticket_id)
+
 @approval_router.get("/audit_logs")
 async def get_audit_logs(limit:int = 10, user: CurrentUser = Depends(get_current_user_info))-> list[AgentAuditLogResponse]:
     repository = AgentAuditLogRespository() 
@@ -43,24 +56,3 @@ async def get_ticket_status(ticket_id:int)-> dict:
             "status": ticket.status,
             "execution_result": ticket.execution_result,
         }
-  
-
-@approval_router.post("/tickets/{ticket_id}/approve")
-async def approve_ticket(ticket_id:int, 
-                        body: ApprovalTicketRequest, 
-                        request: Request, 
-                        user:CurrentUser = Depends(get_current_user_info)):
-
-    store = ApprovalTicketRepository()
-    ticket = await store.get_ticket_by_id(ticket_id=ticket_id)
-    if not ticket:
-        raise HTTPException(status_code=404, detail="工单不存在")
-    if ticket.status != "PENDING":
-        raise HTTPException(status_code=400, detail="工单已被处理")
-
-    await process_approval_core(
-        request=request,
-        decision=body.decision,
-        thread_id=body.thread_id,
-        user=user,
-        ticket_id=ticket_id)

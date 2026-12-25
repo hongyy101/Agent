@@ -7,7 +7,8 @@ from src.hitl.approval_store import ApprovalTicketRepository, AgentAuditLogRespo
 from langchain_core.messages import ToolMessage
 from src.tools.mcp_servers.schemas import ErrorCode
 import json
-from datetime import datetime, timedelta
+import asyncio
+from datetime import datetime, timedelta, timezone
 
 
 def _reply_text(result: dict) -> str:
@@ -67,13 +68,15 @@ async def process_approval_core(request: Request,
                                 ticket_id:int):
     """统一的审批处理核心逻辑：更新工单 -> 唤醒图 -> 写审计"""
 
-    ticket_repository = ApprovalTicketRepository()
     requester = user.user_id
+    ticket_repository = ApprovalTicketRepository()
     ticket = await ticket_repository.get_ticket_by_id(ticket_id = ticket_id)
     if not ticket:
         raise HTTPException(status_code=404, detail="工单不存在或已处理")
-    requester = ticket.requester
+    if ticket.status != "PENDING":
+            raise HTTPException(status_code=400, detail="工单已被处理")
     
+    requester = ticket.requester
     graph_instance = request.app.state.graph_instance
 
     config = {
@@ -114,11 +117,13 @@ async def process_approval_core(request: Request,
             tool_name=interrupt_into.get("tool_name"),
             tool_call_id=interrupt_into.get("tool_call_id"),
             decision=decision,
-            tool_args=interrupt_into.get("tool_args")
+            tool_args=interrupt_into.get("tool_args"),
+            latency_ms=int((datetime.now(timezone.utc) - ticket.created_at).total_seconds() * 1000),
+            trace_id=interrupt_into.get("last_trace_id")
         )
     
     try:
-        await audit_repository.insert_agent_audit_log(log=log)
+        asyncio.create_task(audit_repository.insert_agent_audit_log(log=log))
     except Exception as e:
         print(f"[audit] 审计日志写入失败: {e}")
 

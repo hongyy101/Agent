@@ -34,8 +34,8 @@ class AgentAuditLogRespository:
                 cur.execute(
                     '''
                         insert into agent_audit_log
-                            (thread_id, operator, role, tool_name, tool_call_id, decision, tool_args)
-                        values (%s, %s, %s, %s, %s, %s, %s)
+                            (thread_id, operator, role, tool_name, tool_call_id, decision, tool_args, latency_ms, trace_id)
+                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ''',
                     (
                         log.thread_id,
@@ -44,7 +44,9 @@ class AgentAuditLogRespository:
                         log.tool_name,
                         log.tool_call_id,
                         log.decision,
-                        json.dumps(log.tool_args, ensure_ascii=False) if log.tool_args is not None else None
+                        json.dumps(log.tool_args, ensure_ascii=False) if log.tool_args is not None else None,
+                        log.latency_ms,
+                        log.trace_id
                     )
                 )
                 conn.commit()
@@ -64,7 +66,8 @@ class AgentAuditLogRespository:
             results.append(AgentAuditLogResponse(
                 id=row[0], thread_id=row[1], operator=row[2], role=row[3],
                 tool_name=row[4], tool_call_id=row[5], decision=row[6],
-                tool_args=row[7] if row[7] else None, created_at=row[8]
+                tool_args=row[7] if row[7] else None, created_at=row[8],
+                latency_ms=row[9], trace_id=row[10]
             ))  
 
         return results

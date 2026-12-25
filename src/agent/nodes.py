@@ -129,6 +129,7 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
     query = t.get("args", {})
     tool = mcp_tools_by_name.get(tool_name)
     decision = PolicyEngine().get_decision(tool_name, role)
+    trace_id = state.get("last_trace_id")
 
     if not tool_call_id:
         return result(ToolMessage(
@@ -155,7 +156,10 @@ async def tools_node(state: AgentState, config: RunnableConfig) -> dict:
         ))
 
     if decision == "require_approval":
-        if not await check_approval(tool_name=tool_name, tool_call_id=tool_call_id, tool_args=query):
+        if not await check_approval(tool_name=tool_name, 
+                                    tool_call_id=tool_call_id, 
+                                    tool_args=query,
+                                    trace_id=trace_id):
             return result(ToolMessage(
                 content=json.dumps({
                     "error": True,

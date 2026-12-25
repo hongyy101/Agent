@@ -13,3 +13,7 @@ CREATE TABLE IF NOT EXISTS agent_audit_log (
 -- 给常用查询字段加索引
 CREATE INDEX IF NOT EXISTS idx_audit_thread_id ON agent_audit_log (thread_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON agent_audit_log (created_at);
+
+
+ALTER TABLE agent_audit_log ADD COLUMN IF NOT EXISTS latency_ms INTEGER;
+ALTER TABLE agent_audit_log ADD COLUMN IF NOT EXISTS trace_id VARCHAR(255);

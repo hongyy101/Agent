@@ -29,6 +29,8 @@ class AgentAuditLogCreate(BaseModel):
     tool_call_id:str = Field(description="tool_call_id")
     decision:Literal["APPROVED","REJECTED"] = Field(default="REJECTED", description="decision")
     tool_args: Optional[dict] = Field(description="tool_args")
+    latency_ms: Optional[int] = Field(description="from interrupt to resume")
+    trace_id: Optional[str] = Field(description="trace_id")
     model_config = ConfigDict(from_attributes=True)
 
 class AgentAuditLogResponse(AgentAuditLogCreate):
