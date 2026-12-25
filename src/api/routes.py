@@ -65,7 +65,8 @@ async def chat(request: Request, chatRequest: ChatRequest, user: CurrentUser = D
                 tool_call_id=interrupt_info.get("tool_call_id"),
                 requester=user.user_id,
                 status="PENDING",
-                expires_at= datetime.now() + timedelta(minutes=5)
+                expires_at=datetime.now() + timedelta(minutes=5),
+                trace_id=interrupt_info.get("last_trace_id")
             ))
         except Exception as e:
             print(f"[approval ticket] 工单生成失败: {e}")

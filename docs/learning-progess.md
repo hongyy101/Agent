@@ -77,8 +77,8 @@
 | 周次 | 核心任务 | 状态 | 验收标准 | 完成日期 | 备注 |
 |------|---------|------|---------|---------|------|
 | 第13周 | Langfuse 自托管集成 | ✅ | 部署 Langfuse；trace 记录 LLM/工具耗时与 token；trace 图入 README | | |
-| 第14周 | Postgres 审计日志表 | 🔄 | agent_audit_log 表（thread_id/tool/decision/operator/timestamp/latency）；与 Checkpointer 表分离 | | |
-| 第15周 | README + 架构图 + 演示视频 | ⬜ | 架构图标注 Postgres 三角色；2 分钟演示：查询→审批→执行 | | |
+| 第14周 | Postgres 审计日志表 | ✅ | agent_audit_log 表（thread_id/tool/decision/operator/timestamp/latency）；与 Checkpointer 表分离 | | |
+| 第15周 | README + 架构图 + 演示视频 | 🔄 | 架构图标注 Postgres 三角色；2 分钟演示：查询→审批→执行 | | |
 | 第16周 | 面试叙事打磨 + 预设追问 | ⬜ | 3 分钟项目讲述；5 个预设追问的答案 | | |
 
 ### 面试准备自查
@@ -107,6 +107,7 @@
 | 2026-12-15 | 超时 Worker 传 decision="TIMEOUT" 被 Literal 拒绝 | 统一 decision 为 APPROVED/REJECTED，超时语义用 timeout_reason 表达 | ✅ |
 | 2026-12-22 | DeepSeek reasoning_content 400 | 关闭思考模式 extra_body={"thinking": {"type": "disabled"}} | ✅ |
 | 2026-12-23 | Docker 拉 docker.langfuse.com 超时 | docker.1panel.live 镜像源 | ✅ |
+| 2026-12-25 | 时间1-时间2 计算时长时需要考虑时区 | datetimezone.utc | ✅ |
 
 ## 阶段性里程碑
 

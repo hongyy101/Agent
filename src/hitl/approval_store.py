@@ -16,11 +16,12 @@ def _ticket_from_row(row) -> ApprovalTicketResponse:
         tool_args=tool_args,
         requester=row[5],
         status=row[6],
-        created_at=row[7],
-        updated_at=row[8],
-        expires_at=row[9],
-        timeout_reason=row[10],
-        execution_result=row[11]
+        trace_id=row[7],
+        execution_result=row[8],
+        timeout_reason=row[9],
+        created_at=row[10],
+        updated_at=row[11],
+        expires_at=row[12]
     )
 
 
@@ -51,14 +52,43 @@ class AgentAuditLogRespository:
                 )
                 conn.commit()
 
-    async def get_recent_logs(self, limit: int=10)-> list[AgentAuditLogResponse]:
+    async def get_recent_logs(self, 
+                            thread_id: str | None = None,
+                            tool_name:str | None = None,
+                            decision: str | None = None,
+                            operator:str | None = None,
+                            limit: int=10)-> list[AgentAuditLogResponse]:
+
+        conditions=[]
+        params=[]
+
+        if thread_id:
+            conditions.append("thread_id=%s")
+            params.append(thread_id)
+        
+        if tool_name:
+            conditions.append("tool_name=%s")
+            params.append(tool_name)
+
+        if decision:
+            conditions.append("decision=%s")
+            params.append(decision)
+
+        if operator:
+            conditions.append("operator=%s")
+            params.append(operator)
+
+        whese_clause = f"where { ' and '.join(conditions) }" if conditions else ""
+        sql = f"""
+                select * from agent_audit_log
+                {whese_clause}
+                order by created_at desc limit %s
+            """
+        params.append(limit)
+
         with psycopg.connect(self.dsn) as conn:
             with conn.cursor() as cur:
-                cur.execute("""
-                    select * from agent_audit_log order by created_at desc limit %s
-                """,
-                (limit,))
-
+                cur.execute(sql, tuple(params))
                 rows = cur.fetchall()
 
         results = []
@@ -83,12 +113,12 @@ class ApprovalTicketRepository:
                 cur.execute(
                     '''
                         insert into approval_tickets
-                            (thread_id, tool_name, tool_call_id, tool_args, requester, status, expires_at)
+                            (thread_id, tool_name, tool_call_id, tool_args, requester, status, trace_id, expires_at)
                         values
-                            (%s, %s, %s, %s, %s, %s, %s)
+                            (%s, %s, %s, %s, %s, %s, %s, %s)
                         returning id
                     ''',
-                    (ticket.thread_id, ticket.tool_name, ticket.tool_call_id, ticket.tool_args, ticket.requester, ticket.status, ticket.expires_at)
+                    (ticket.thread_id, ticket.tool_name, ticket.tool_call_id, ticket.tool_args, ticket.requester, ticket.status, ticket.trace_id, ticket.expires_at)
                 )
                 result = cur.fetchone()
                 ticket_id = result[0] if result else None
@@ -130,7 +160,7 @@ class ApprovalTicketRepository:
                 result = cur.fetchone()
                 return _ticket_from_row(result) if result else None
 
-    async def update_ticket(
+    async def update_ticket_status(
         self,
         ticket_id: int,
         status: str,

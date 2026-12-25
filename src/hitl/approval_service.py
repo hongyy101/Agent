@@ -58,6 +58,7 @@ async def _create_next_ticket(thread_id: str, requester: str, interrupt_info: di
         requester=requester,
         status="PENDING",
         expires_at=datetime.now() + timedelta(minutes=5),
+        trace_id=interrupt_info.get("last_trace_id")
     ))
 
 
@@ -101,7 +102,7 @@ async def process_approval_core(request: Request,
     else:
         raise HTTPException(status_code=422, detail="无效的审批决定")
     
-    updated = await ticket_repository.update_ticket(
+    updated = await ticket_repository.update_ticket_status(
             ticket_id=ticket_id,
             status=accepted_status,
             expected_status="PENDING",
@@ -132,7 +133,7 @@ async def process_approval_core(request: Request,
             result = await resume_graph(graph_instance=graph_instance, config=config, decision=decision)
         except Exception as exc:
             error = _exception_error(exc)
-            await ticket_repository.update_ticket(
+            await ticket_repository.update_ticket_status(
                 ticket_id=ticket_id,
                 status="REJECTED",
                 execution_result={"next_ticket_id": None, "error": error},
@@ -152,7 +153,7 @@ async def process_approval_core(request: Request,
         if next_interrupt_into:
             next_ticket_id = await _create_next_ticket(thread_id, requester, next_interrupt_into)
 
-        await ticket_repository.update_ticket(
+        await ticket_repository.update_ticket_status(
             ticket_id=ticket_id,
             status="REJECTED",
             execution_result={"next_ticket_id": next_ticket_id},
@@ -178,7 +179,7 @@ async def process_approval_core(request: Request,
         result = await resume_graph(graph_instance=graph_instance, config=config, decision=decision)
     except Exception as exc:
         error = _exception_error(exc)
-        await ticket_repository.update_ticket(
+        await ticket_repository.update_ticket_status(
             ticket_id=ticket_id,
             status="EXECUTION_FAILED",
             execution_result={**error, "next_ticket_id": None},
@@ -209,7 +210,7 @@ async def process_approval_core(request: Request,
         }
 
     if tool_error:
-        await ticket_repository.update_ticket(
+        await ticket_repository.update_ticket_status(
             ticket_id=ticket_id,
             status="EXECUTION_FAILED",
             execution_result={**tool_error, "next_ticket_id": next_ticket_id},
@@ -233,7 +234,7 @@ async def process_approval_core(request: Request,
             "reply": reply,
         }
 
-    await ticket_repository.update_ticket(
+    await ticket_repository.update_ticket_status(
         ticket_id=ticket_id,
         status="COMPLETED",
         execution_result={

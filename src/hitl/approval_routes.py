@@ -33,12 +33,21 @@ async def approve_ticket(ticket_id:int,
         ticket_id=ticket_id)
 
 @approval_router.get("/audit_logs")
-async def get_audit_logs(limit:int = 10, user: CurrentUser = Depends(get_current_user_info))-> list[AgentAuditLogResponse]:
+async def get_audit_logs(thread_id:str | None = None,
+                        tool_name:str | None = None,
+                        decision:str | None = None,
+                        operator:str | None = None,
+                        limit:int = 10, 
+                        user: CurrentUser = Depends(get_current_user_info))-> list[AgentAuditLogResponse]:
     repository = AgentAuditLogRespository() 
-    return await repository.get_recent_logs(limit)
+    return await repository.get_recent_logs(thread_id=thread_id,
+                                            tool_name=tool_name,
+                                            decision=decision,
+                                            operator=operator,
+                                            limit=limit)
 
 @approval_router.get("/tickets/pending")
-async def get_pending_tickets(role: str = Depends(get_current_user_info)):
+async def get_pending_tickets(user: CurrentUser = Depends(get_current_user_info)):
     repository = ApprovalTicketRepository()
     return await repository.get_pending_tickets()
 

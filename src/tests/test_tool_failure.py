@@ -187,7 +187,7 @@ class FakeTicketRepository:
     async def get_ticket_by_id(self, ticket_id):
         return SimpleNamespace(id=ticket_id, status="PENDING", requester="user-1")
 
-    async def update_ticket(self, ticket_id, status, execution_result=None, expected_status="PENDING"):
+    async def update_ticket_status(self, ticket_id, status, execution_result=None, expected_status="PENDING"):
         self.updates.append({
             "ticket_id": ticket_id,
             "status": status,
